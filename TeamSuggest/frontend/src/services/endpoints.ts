@@ -1,8 +1,8 @@
 import { api } from './api';
 import type {
   EmployeeDashboard, EmployeeProject, LeadDashboard, LeadProject, ListParams, Me, Member, Meta, Page,
-  ProfileUpdate, RegisterCredentials, PendingRegistration, EmployeeJoin, LeadRegistration, TeamRef,
-  SuggestionCreate, SuggestionDetail, SuggestionStatus, SuggestionSummary, TokenResponse,
+  ProfileUpdate, RegisterCredentials, PendingRegistration, EmployeeJoin, LeadRegistration,
+  JoiningCodeSettings, SuggestionCreate, SuggestionDetail, SuggestionStatus, SuggestionSummary, TokenResponse,
 } from '../types/api';
 
 const clean = (p: ListParams) => Object.fromEntries(Object.entries(p).filter(([, v]) => v !== '' && v !== undefined));
@@ -27,7 +27,8 @@ export const employeeApi = {
 
 export const leadApi = {
   dashboard: () => api.get<LeadDashboard>('/team-lead/dashboard').then((r) => r.data),
-  generateJoiningCode: () => api.post<{ code: string; team: TeamRef }>('/team-lead/joining-code').then((r) => r.data),
+  joiningCode: () => api.get<JoiningCodeSettings>('/team-lead/joining-code').then((r) => r.data),
+  generateJoiningCode: () => api.post<JoiningCodeSettings>('/team-lead/joining-code').then((r) => r.data),
   revokeJoiningCode: () => api.post('/team-lead/joining-code/revoke').then(() => undefined),
   members: () => api.get<Member[]>('/team-lead/members').then((r) => r.data),
   projects: () => api.get<LeadProject[]>('/team-lead/projects').then((r) => r.data),

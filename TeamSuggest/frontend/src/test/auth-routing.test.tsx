@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AxiosError } from 'axios';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { assigned, employee, employeeDashboard, lead, leadDashboard } from './fixtures';
+import { assigned, employee, employeeDashboard, lead, leadDashboard, team } from './fixtures';
 import { net } from './mocks';
 import { renderApp } from './utils';
 
@@ -78,6 +78,38 @@ describe('Login form', () => {
     expect(await screen.findByText(/total team members/i)).toBeInTheDocument();
   });
 
+  it('keeps the registration success popup open until the lead continues', async () => {
+    const code = 'TS-AB12CD34EF56GH78';
+    net.registerLead.mockResolvedValue({
+      access_token: 'registered-token',
+      token_type: 'bearer',
+      expires_in: 900,
+      user: lead,
+      joining_code: { code, team },
+    });
+    net.login.mockResolvedValue({ access_token: 'login-token', token_type: 'bearer', expires_in: 900, user: lead });
+    const u = userEvent.setup();
+    renderApp('/login');
+    await u.click(await screen.findByRole('button', { name: /create an account/i }));
+    await u.click(screen.getByRole('button', { name: /create team lead account/i }));
+    const dialog = screen.getByRole('dialog', { name: /create account/i });
+    await u.type(within(dialog).getByLabelText(/email address/i), 'new.lead@example.com');
+    await u.type(within(dialog).getByLabelText(/^new password$/i), 'SecurePassword123!');
+    await u.type(within(dialog).getByLabelText(/re-enter new password/i), 'SecurePassword123!');
+    await u.click(within(dialog).getByRole('button', { name: /continue/i }));
+
+    expect(await screen.findByText('Team created successfully.')).toBeInTheDocument();
+    expect(screen.getByText(code)).toBeInTheDocument();
+    expect(screen.queryByText(/total team members/i)).not.toBeInTheDocument();
+    await u.click(screen.getByRole('button', { name: /continue to dashboard/i }));
+    expect(await screen.findByText(/total team members/i)).toBeInTheDocument();
+    expect(net.registerLead).toHaveBeenCalledWith({
+      email: 'new.lead@example.com',
+      password: 'SecurePassword123!',
+      re_enter_password: 'SecurePassword123!',
+    });
+  });
+
   it('toggles password visibility and hides demo credentials by default', async () => {
     const u = userEvent.setup();
     renderApp('/login');
@@ -128,7 +160,7 @@ describe('Protected routes and role-based navigation', () => {
     asUser(lead);
     renderApp('/lead');
     const nav = await screen.findByRole('navigation', { name: /team lead navigation/i });
-    for (const label of ['Dashboard', 'Team Overview', 'Project Access', 'Suggestion Review', 'Profile', 'Logout']) expect(within(nav).getByText(label)).toBeInTheDocument();
+    for (const label of ['Dashboard', 'Team Overview', 'Project Access', 'Suggestion Review', 'Settings', 'Logout']) expect(within(nav).getByText(label)).toBeInTheDocument();
     expect(within(nav).queryByText(/my suggestions/i)).not.toBeInTheDocument();
   });
 

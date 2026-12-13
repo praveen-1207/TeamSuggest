@@ -45,7 +45,8 @@ ported once into `frontend/tailwind.config.js` and every token (colors, radii, s
 | Prototype behaviour | Problem | Real implementation |
 |---|---|---|
 | Suggestions in `localStorage` (`ts_suggestions_v1`) shared by both roles; employee view filtered client-side by `author === 'Maya Lin'` | Data isolation purely client-side (exactly what rule 12 forbids) | All filtering/authorisation server-side |
-| Hardcoded demo credentials checked in JS | Mock auth | Real JWT auth; demo creds only shown if `VITE_SHOW_DEMO_CREDENTIALS=true` |
+| Login and account registration | Real JWT auth; login has no demo credential controls; Team Lead and Employee registration use backend endpoints and joining codes |
+| Team Lead settings | Team Lead-owned joining code can be viewed, copied, shared, regenerated, or revoked |
 | Login page footer text "MOCK AUTHENTICATION / NO BACKEND CONNECTED", header "FRONTEND-ONLY DEMO" | No longer true | Replaced with "JWT SESSION" / "FASTAPI + NEON" style metadata |
 | Review page lets a lead set **any** status from **any** status (incl. re-reviewing APPROVED) | Violates "no invalid transitions" | Server state machine (see below); UI disables impossible actions |
 | Client-generated IDs `SUG-<random>` | Collisions | DB sequence → `SUG-<n>` |

@@ -27,6 +27,21 @@ export const useCreateSuggestion = () => {
 export const useLeadDashboard = (enabled = true) => useQuery({ queryKey: [...qk.lead, 'dashboard'], queryFn: leadApi.dashboard, staleTime: MIN / 2, enabled });
 export const useLeadMembers = () => useQuery({ queryKey: [...qk.lead, 'members'], queryFn: leadApi.members, staleTime: MIN / 2 });
 export const useLeadProjects = () => useQuery({ queryKey: [...qk.lead, 'projects'], queryFn: leadApi.projects, staleTime: MIN / 2 });
+export const useLeadJoiningCode = () => useQuery({ queryKey: [...qk.lead, 'joining-code'], queryFn: leadApi.joiningCode, staleTime: 0 });
+export const useGenerateLeadJoiningCode = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: leadApi.generateJoiningCode,
+    onSuccess: () => qc.invalidateQueries({ queryKey: [...qk.lead, 'joining-code'] }),
+  });
+};
+export const useRevokeLeadJoiningCode = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: leadApi.revokeJoiningCode,
+    onSuccess: () => qc.invalidateQueries({ queryKey: [...qk.lead, 'joining-code'] }),
+  });
+};
 export const useLeadSuggestions = (p: ListParams, enabled = true) =>
   useQuery({ queryKey: [...qk.lead, 'suggestions', p], queryFn: () => leadApi.suggestions(p), placeholderData: keepPreviousData, enabled });
 export const useLeadSuggestion = (id: string | null) =>

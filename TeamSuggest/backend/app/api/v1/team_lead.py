@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
@@ -9,19 +10,35 @@ from app.api.deps import require_team_lead
 from app.core.principal import Principal
 from app.db.session import get_db
 from app.models.enums import SuggestionStatus
-from app.schemas.common import (JoiningCodeOut, ListParams, Me, Page, ProfileUpdate, StatusChange,
-                                SuggestionDetail, SuggestionSummary, TeamRef)
+from app.schemas.common import (JoiningCodeSettingsOut, ListParams, Me, Page, ProfileUpdate,
+                                StatusChange, SuggestionDetail, SuggestionSummary, TeamRef)
 from app.schemas.views import LeadDashboard, LeadProject, MemberOut
 from app.services import auth as svc_auth, mappers, suggestions as svc, views
 
 router = APIRouter(prefix="/team-lead", tags=["team-lead"], dependencies=[Depends(require_team_lead)])
 
 
-@router.post("/joining-code", response_model=JoiningCodeOut)
+def _joining_code_response(code: str | None, row, team) -> JoiningCodeSettingsOut:
+    return JoiningCodeSettingsOut(
+        code=code,
+        is_active=bool(row and row.is_active and row.revoked_at is None and
+                       (row.expires_at is None or row.expires_at > datetime.now(timezone.utc))),
+        created_at=row.created_at if row else None,
+        expires_at=row.expires_at if row else None,
+        team=TeamRef(id=team.id, code=team.code, name=team.name, description=team.description),
+    )
+
+
+@router.get("/joining-code", response_model=JoiningCodeSettingsOut)
+def get_joining_code(p: Principal = Depends(require_team_lead), db: Session = Depends(get_db)):
+    code, row, team = svc_auth.current_joining_code(db, p)
+    return _joining_code_response(code, row, team)
+
+
+@router.post("/joining-code", response_model=JoiningCodeSettingsOut)
 def generate_joining_code(p: Principal = Depends(require_team_lead), db: Session = Depends(get_db)):
-    code, team = svc_auth.generate_joining_code(db, p)
-    return JoiningCodeOut(code=code, team=TeamRef(id=team.id, code=team.code, name=team.name,
-                                                   description=team.description))
+    code, row, team = svc_auth.generate_joining_code(db, p)
+    return _joining_code_response(code, row, team)
 
 
 @router.post("/joining-code/revoke", status_code=204)

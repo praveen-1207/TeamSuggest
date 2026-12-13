@@ -38,7 +38,10 @@ def test_settings_validation():
         Settings(**{**BASE, "environment": "production", "jwt_secret": "change-me-" + "x" * 40, "cors_origins": "https://a.b"})
     with pytest.raises(ValidationError):
         Settings(**{**BASE, "environment": "production", "cors_origins": "*"})
-    s = Settings(**{**BASE, "environment": "production", "cors_origins": "https://a.vercel.app/, https://b.app"})
+    with pytest.raises(ValidationError):
+        Settings(**{**BASE, "environment": "production", "cors_origins": "https://a.vercel.app"})
+    s = Settings(**{**BASE, "environment": "production", "team_joining_code_encryption_key": "b" * 40,
+                    "cors_origins": "https://a.vercel.app/, https://b.app"})
     assert s.cors_origins == ["https://a.vercel.app", "https://b.app"]
     assert s.cookie_secure_effective and s.cookie_samesite_effective == "lax" and not s.docs_enabled
     assert not Settings(**BASE).cookie_secure_effective

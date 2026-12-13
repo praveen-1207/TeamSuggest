@@ -4,7 +4,7 @@ import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { Alert, LoadingBlock } from '../../components/common/Feedback';
 import { Dialog } from '../../components/common/Dialog';
 import { homePathFor, useAuth } from '../../context/AuthContext';
-import { errorMessage, setAccessToken } from '../../services/api';
+import { errorMessage } from '../../services/api';
 import { authApi } from '../../services/endpoints';
 import type { Role } from '../../types/api';
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -16,7 +16,7 @@ function safeTarget(from: unknown, role: Role): string {
 }
 
 export default function LoginPage() {
-  const { status, user, login, setUser } = useAuth();
+  const { status, user, login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [email, setEmail] = useState('');
@@ -34,6 +34,7 @@ export default function LoginPage() {
   const [joiningCodeResult, setJoiningCodeResult] = useState('');
   const [employeePending, setEmployeePending] = useState(false);
   const [regError, setRegError] = useState('');
+  const [regNotice, setRegNotice] = useState('');
   const [regBusy, setRegBusy] = useState(false);
 
   useEffect(() => {
@@ -74,6 +75,32 @@ export default function LoginPage() {
     setJoiningCode('');
     setJoiningCodeResult('');
     setRegError('');
+    setRegNotice('');
+  }
+
+  async function copyText(value: string, message: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+      setRegNotice(message);
+      setRegError('');
+    } catch {
+      setRegError('Clipboard access failed. Please copy the text manually.');
+      setRegNotice('');
+    }
+  }
+
+  async function shareInviteLink(code: string) {
+    const url = `${window.location.origin}/login?join=${encodeURIComponent(code)}`;
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: 'TeamSuggest team invitation', url });
+        setRegNotice('Invite link shared.');
+        return;
+      } catch (error) {
+        if (error instanceof DOMException && error.name === 'AbortError') return;
+      }
+    }
+    await copyText(url, 'Invite link copied.');
   }
 
   async function submitRegistration() {
@@ -87,8 +114,6 @@ export default function LoginPage() {
       if (registerRole === 'TEAM_LEAD') {
         const result = await authApi.registerLead(body);
         setJoiningCodeResult(result.joining_code.code);
-        setAccessToken(result.access_token);
-        setUser(result.user);
       } else {
         await authApi.registerEmployeePending(body);
         setEmployeePending(true);
@@ -261,15 +286,15 @@ export default function LoginPage() {
 
         {joiningCodeResult && (
           <div className="flex flex-col gap-4">
+            <Alert tone="success">Team created successfully.</Alert>
+            {regNotice && <Alert tone="success">{regNotice}</Alert>}
+            {regError && <Alert tone="error">{regError}</Alert>}
             <span className="font-label text-label-sm text-on-surface-variant uppercase">Share this code with employees</span>
             <div className="border border-ink p-4 rounded-md font-mono text-xl text-center tracking-wider">{joiningCodeResult}</div>
             <div className="grid grid-cols-2 gap-3">
-              <button type="button" onClick={() => navigator.clipboard?.writeText(joiningCodeResult)}
+              <button type="button" onClick={() => copyText(joiningCodeResult, 'Joining code copied.')}
                 className="border border-ink px-4 py-2.5 rounded-md font-label text-label-md uppercase">Copy Code</button>
-              <button type="button" onClick={() => navigator.share?.({
-                title: 'TeamSuggest joining code',
-                text: `${window.location.origin}/login?join=${encodeURIComponent(joiningCodeResult)}`
-              })}
+              <button type="button" onClick={() => shareInviteLink(joiningCodeResult)}
                 className="border border-ink px-4 py-2.5 rounded-md font-label text-label-md uppercase">Share Link</button>
             </div>
             <button type="button" onClick={async () => {
@@ -277,7 +302,7 @@ export default function LoginPage() {
                 const me = await login(regEmail.trim(), regPassword);
                 navigate(homePathFor(me.role), { replace: true });
               } catch (err) { setRegError(errorMessage(err, 'Unable to open workspace.')); }
-            }} className="bg-mineral-blue text-on-mineral-blue px-5 py-3 rounded-md font-label text-label-md uppercase">Continue to Workspace</button>
+            }} className="bg-mineral-blue text-on-mineral-blue px-5 py-3 rounded-md font-label text-label-md uppercase">Continue to Dashboard</button>
           </div>
         )}
       </Dialog>

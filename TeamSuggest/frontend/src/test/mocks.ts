@@ -10,10 +10,15 @@ vi.mock('../services/api', async (orig) => ({
 vi.mock('../services/endpoints', () => {
   const f = () => vi.fn();
   return {
-    authApi: { login: f(), logout: f() },
+    authApi: {
+      login: f(), logout: f(), registerLead: f(), registerEmployeePending: f(), registerEmployee: f(),
+    },
     metaApi: { get: f() },
     employeeApi: { dashboard: f(), projects: f(), suggestions: f(), suggestion: f(), create: f(), updateProfile: f() },
-    leadApi: { dashboard: f(), members: f(), projects: f(), suggestions: f(), suggestion: f(), changeStatus: f(), updateProfile: f() },
+    leadApi: {
+      dashboard: f(), joiningCode: f(), generateJoiningCode: f(), revokeJoiningCode: f(),
+      members: f(), projects: f(), suggestions: f(), suggestion: f(), changeStatus: f(), updateProfile: f(),
+    },
   };
 });
 
@@ -21,6 +26,9 @@ const m = <T,>(fn: T) => fn as unknown as Mock;
 export const net = {
   refreshSession: m(api.refreshSession),
   login: m(endpoints.authApi.login), logout: m(endpoints.authApi.logout),
+  registerLead: m(endpoints.authApi.registerLead),
+  registerEmployeePending: m(endpoints.authApi.registerEmployeePending),
+  registerEmployee: m(endpoints.authApi.registerEmployee),
   meta: m(endpoints.metaApi.get),
   emp: Object.fromEntries(Object.entries(endpoints.employeeApi).map(([k, v]) => [k, m(v)])) as Record<keyof typeof endpoints.employeeApi, Mock>,
   lead: Object.fromEntries(Object.entries(endpoints.leadApi).map(([k, v]) => [k, m(v)])) as Record<keyof typeof endpoints.leadApi, Mock>,

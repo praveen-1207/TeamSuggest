@@ -26,6 +26,9 @@ List filters: `q` (title or `SUG-123`), `status` (`PENDING|UNDER_REVIEW|APPROVED
 ## Auth
 | Method | Path | Notes |
 |---|---|---|
+| POST | `/auth/register/team-lead` | `{email,password,re_enter_password}` → transactionally creates an owned team, lead membership, active joining code, and refresh cookie; returns the code |
+| POST | `/auth/register/employee/pending` | `{email,password,re_enter_password}` → temporary password hash for 30 minutes; creates no user until a valid code is submitted |
+| POST | `/auth/register/employee` | `{email,joining_code}` → validates code and transactionally creates employee + one team membership |
 | POST | `/auth/login` | `{email,password}` → `{access_token, token_type, expires_in, user}`; sets httpOnly refresh cookie |
 | POST | `/auth/refresh` | cookie → new access token + rotated cookie (Origin-checked) |
 | POST | `/auth/logout` | revokes the refresh-token family, clears cookie, `204` (Origin-checked) |
@@ -52,6 +55,9 @@ List filters: `q` (title or `SUG-123`), `status` (`PENDING|UNDER_REVIEW|APPROVED
 | GET | `/team-lead/suggestions` | all team suggestions; `project_id` of another team → `404` |
 | GET | `/team-lead/suggestions/{id}` | detail; `404` for another team's id |
 | PATCH | `/team-lead/suggestions/{id}/status` | `{status, remarks?}` — remarks ≥ 5 chars **required** for `APPROVED`/`REJECTED`; transitions per the state machine; records review + history atomically |
+| GET | `/team-lead/joining-code` | code and status for the authenticated lead's owned team; raw code is encrypted at rest and never returned for revoked codes |
+| POST | `/team-lead/joining-code` | creates a replacement code and revokes prior active codes; existing memberships are unchanged |
+| POST | `/team-lead/joining-code/revoke` | revokes active codes for the authenticated lead's own team; existing memberships are unchanged |
 | GET/PATCH | `/team-lead/profile` | same as employee |
 
 ## Ops

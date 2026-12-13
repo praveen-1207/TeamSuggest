@@ -23,6 +23,8 @@ services:
         sync: false
       - key: JWT_SECRET
         generateValue: true
+      - key: TEAM_JOINING_CODE_ENCRYPTION_KEY
+        sync: false
       - key: CORS_ORIGINS            # exact https origin(s) of the frontend, comma-separated (also used for the CSRF Origin check)
         sync: false
       - key: COOKIE_SAMESITE         # "lax" with the same-origin Vercel /api proxy (recommended)

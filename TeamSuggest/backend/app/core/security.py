@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -9,6 +10,7 @@ from datetime import datetime, timedelta, timezone
 import jwt
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from app.core.config import get_settings
 
@@ -74,3 +76,23 @@ def new_refresh_token() -> tuple[str, str]:
 
 def hash_refresh_token(raw: str) -> str:
     return hashlib.sha256(raw.encode()).hexdigest()
+
+
+_JOINING_CODE_CONTEXT = b"teamsuggest:team-joining-code:aes-gcm:v1"
+
+
+def encrypt_joining_code(code: str) -> str:
+    settings = get_settings()
+    secret = (settings.team_joining_code_encryption_key or settings.jwt_secret).get_secret_value().encode()
+    key = hmac.new(secret, _JOINING_CODE_CONTEXT, hashlib.sha256).digest()
+    nonce = secrets.token_bytes(12)
+    encrypted = AESGCM(key).encrypt(nonce, code.encode("utf-8"), _JOINING_CODE_CONTEXT)
+    return (nonce + encrypted).hex()
+
+
+def decrypt_joining_code(ciphertext: str) -> str:
+    settings = get_settings()
+    secret = (settings.team_joining_code_encryption_key or settings.jwt_secret).get_secret_value().encode()
+    key = hmac.new(secret, _JOINING_CODE_CONTEXT, hashlib.sha256).digest()
+    payload = bytes.fromhex(ciphertext)
+    return AESGCM(key).decrypt(payload[:12], payload[12:], _JOINING_CODE_CONTEXT).decode("utf-8")

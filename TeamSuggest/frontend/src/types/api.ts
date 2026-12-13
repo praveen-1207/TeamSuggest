@@ -48,5 +48,12 @@ export interface RegisterCredentials { email: string; password: string; re_enter
 export interface PendingRegistration { email: string }
 export interface EmployeeJoin { email: string; joining_code: string }
 export interface LeadRegistration extends TokenResponse { joining_code: { code: string; team: TeamRef } }
+export interface JoiningCodeSettings {
+  code: string | null;
+  is_active: boolean;
+  created_at: string | null;
+  expires_at: string | null;
+  team: TeamRef;
+}
 
 export interface ApiErrorBody { error: { code: string; message: string; details?: unknown } }

@@ -2,7 +2,7 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AxiosError } from 'axios';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { detail, lead, leadDashboard, summary } from './fixtures';
+import { detail, lead, leadDashboard, summary, team } from './fixtures';
 import { net } from './mocks';
 import { renderApp } from './utils';
 
@@ -12,6 +12,15 @@ const reviewer = { id: 'u2', full_name: 'Elena Rostova', employee_code: 'LEAD-01
 beforeEach(() => {
   net.refreshSession.mockResolvedValue({ access_token: 't', user: lead });
   net.lead.dashboard.mockResolvedValue(leadDashboard);
+  net.lead.joiningCode.mockResolvedValue({
+    code: 'TS-AB12CD34EF56GH78', is_active: true,
+    created_at: '2026-12-13T10:00:00Z', expires_at: null, team,
+  });
+  net.lead.generateJoiningCode.mockResolvedValue({
+    code: 'TS-NEW12345NEW1234', is_active: true,
+    created_at: '2026-12-13T11:00:00Z', expires_at: null, team,
+  });
+  net.lead.revokeJoiningCode.mockResolvedValue(undefined);
   net.lead.suggestions.mockResolvedValue(page([
     summary({ id: 's102', ref: 'SUG-102', title: 'Settled item', status: 'APPROVED', created_at: '2026-12-09T00:00:00Z' }),
     summary({ id: 's104', ref: 'SUG-104', title: 'Open item', status: 'PENDING', created_at: '2026-12-01T00:00:00Z' }),
@@ -110,5 +119,21 @@ describe('Team Lead dashboard', () => {
     expect(within(pending).getByText('02')).toBeInTheDocument();
     expect(screen.getByText('NEEDS REVIEW')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Review' })).toHaveAttribute('href', '/lead/review/s104');
+  });
+});
+
+describe('Team Lead joining-code settings', () => {
+  it('shows the active code and confirms regeneration before requesting a replacement', async () => {
+    const u = userEvent.setup();
+    renderApp('/lead/profile');
+    expect(await screen.findByText('TS-AB12CD34EF56GH78')).toBeInTheDocument();
+    expect(screen.getByText('ACTIVE')).toBeInTheDocument();
+    await u.click(screen.getByRole('button', { name: /regenerate code/i }));
+    const dialog = await screen.findByRole('dialog', { name: /regenerate team code/i });
+    expect(within(dialog).getByText(/current code will stop working/i)).toBeInTheDocument();
+    expect(net.lead.generateJoiningCode).not.toHaveBeenCalled();
+    await u.click(within(dialog).getByRole('button', { name: /^regenerate code$/i }));
+    expect(await screen.findByText(/previous code has been revoked/i)).toBeInTheDocument();
+    expect(net.lead.generateJoiningCode).toHaveBeenCalledTimes(1);
   });
 });

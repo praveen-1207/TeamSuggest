@@ -48,6 +48,7 @@ class TeamJoiningCode(Base):
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), **_uuid_pk)
     team_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("teams.id", ondelete="CASCADE"), index=True)
     code_hash: Mapped[str] = mapped_column(String(64))
+    code_ciphertext: Mapped[str | None] = mapped_column(String(200))
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     is_active: Mapped[bool] = mapped_column(Boolean, server_default=text("true"), default=True)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

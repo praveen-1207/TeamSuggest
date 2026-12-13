@@ -13,13 +13,13 @@ Status key: ☐ to do. **No Neon resources have been inspected or changed, and n
 
 ## 2. Render (API) — free plan sleeps after ~15 min idle; first request ≈ 1 min
 - ☐ New Blueprint → **Blueprint Path = `backend/render.yaml`** (Render defaults to a root-level file), or create the web service by hand with the same values.
-- ☐ Env: `DATABASE_URL` (pooled), `DATABASE_URL_DIRECT`, `CORS_ORIGINS=https://<your-vercel-domain>`, `COOKIE_SAMESITE=lax`, `TRUSTED_PROXY_HOPS=2`, `ENVIRONMENT=production` (`JWT_SECRET` is generated).
+- ☐ Env: `DATABASE_URL` (pooled), `DATABASE_URL_DIRECT`, `CORS_ORIGINS=https://<your-vercel-domain>`, `COOKIE_SAMESITE=lax`, `TRUSTED_PROXY_HOPS=2`, `ENVIRONMENT=production`, generated `JWT_SECRET`, and `TEAM_JOINING_CODE_ENCRYPTION_KEY` (`python -c "import secrets;print(secrets.token_urlsafe(48))"`; store securely and keep stable).
 - ☐ Deploy; logs show `alembic upgrade head` then uvicorn.
 - ☐ `GET https://<api>.onrender.com/health` → 200 · `GET /health/ready` → `{"status":"ready","checks":{"database":"ok","migrations":"ok"}}`.
 - ☐ (optional) seed: see DEPLOYMENT.md §4.
 
 ## 3. Vercel (frontend)
-- ☐ Root dir `frontend`; leave `VITE_API_BASE_URL` **empty**; leave `VITE_SHOW_DEMO_CREDENTIALS` unset.
+- ☐ Root dir `frontend`; leave `VITE_API_BASE_URL` **empty** for same-origin proxy mode.
 - ☐ Edit `frontend/vercel.json`: replace `YOUR-API-SERVICE.onrender.com` with the real Render host (the build **fails** while the placeholder remains).
 - ☐ Deploy; add the Vercel production domain to Render's `CORS_ORIGINS` (every domain users open the app on, incl. custom domains).
 

@@ -1,5 +1,8 @@
+from datetime import datetime, timedelta, timezone
+
 from sqlalchemy import select
 
+from app.core.security import decrypt_joining_code
 from app.models import PendingEmployeeRegistration, Team, TeamJoiningCode, TeamMembership, User
 from app.models.enums import Role
 
@@ -25,10 +28,20 @@ def test_team_lead_registration_creates_team_membership_and_joining_code(client,
     assert team is not None
     assert membership.team_id == team.id
     assert membership.role == Role.TEAM_LEAD
-    assert db.scalar(select(TeamJoiningCode).where(
+    invite = db.scalar(select(TeamJoiningCode).where(
         TeamJoiningCode.team_id == team.id,
         TeamJoiningCode.is_active.is_(True),
-    )) is not None
+    ))
+    assert invite is not None
+    assert invite.code_hash != body["joining_code"]["code"]
+    assert decrypt_joining_code(invite.code_ciphertext) == body["joining_code"]["code"]
+
+    current = client.get("/api/v1/team-lead/joining-code", headers={
+        "Authorization": f"Bearer {body['access_token']}",
+    })
+    assert current.status_code == 200
+    assert current.json()["code"] == body["joining_code"]["code"]
+    assert current.json()["is_active"] is True
 
 
 def test_employee_registration_requires_valid_joining_code_and_creates_no_incomplete_user(client, db):
@@ -66,6 +79,105 @@ def test_employee_registration_requires_valid_joining_code_and_creates_no_incomp
     assert db.scalar(select(PendingEmployeeRegistration).where(
         PendingEmployeeRegistration.email == "pending.employee@example.com"
     )) is None
+
+    second_pending = client.post("/api/v1/auth/register/employee/pending", json={
+        "email": "second.employee@example.com",
+        "password": strong_password(),
+        "re_enter_password": strong_password(),
+    })
+    assert second_pending.status_code == 200
+    second = client.post("/api/v1/auth/register/employee", json={
+        "email": "second.employee@example.com",
+        "joining_code": code,
+    })
+    assert second.status_code == 200, second.text
+    assert second.json()["user"]["team"]["id"] == complete.json()["user"]["team"]["id"]
+
+
+def test_regenerating_code_revokes_old_code_without_moving_members(client, db):
+    lead = client.post("/api/v1/auth/register/team-lead", json={
+        "email": "regenerate.owner@example.com",
+        "password": strong_password(),
+        "re_enter_password": strong_password(),
+    })
+    assert lead.status_code == 200
+    first_code = lead.json()["joining_code"]["code"]
+    auth = {"Authorization": f"Bearer {lead.json()['access_token']}"}
+
+    pending = client.post("/api/v1/auth/register/employee/pending", json={
+        "email": "already.member@example.com",
+        "password": strong_password(),
+        "re_enter_password": strong_password(),
+    })
+    assert pending.status_code == 200
+    member = client.post("/api/v1/auth/register/employee", json={
+        "email": "already.member@example.com",
+        "joining_code": first_code,
+    })
+    assert member.status_code == 200
+    member_user = db.scalar(select(User).where(User.email == "already.member@example.com"))
+    member_team_id = db.scalar(select(TeamMembership.team_id).where(TeamMembership.user_id == member_user.id))
+
+    regenerated = client.post("/api/v1/team-lead/joining-code", headers=auth)
+    assert regenerated.status_code == 200
+    second_code = regenerated.json()["code"]
+    assert second_code != first_code
+    assert regenerated.json()["is_active"] is True
+    assert db.scalar(select(TeamMembership.team_id).where(TeamMembership.user_id == member_user.id)) == member_team_id
+
+    stale = client.post("/api/v1/auth/register/employee/pending", json={
+        "email": "old.code.user@example.com",
+        "password": strong_password(),
+        "re_enter_password": strong_password(),
+    })
+    assert stale.status_code == 200
+    rejected = client.post("/api/v1/auth/register/employee", json={
+        "email": "old.code.user@example.com",
+        "joining_code": first_code,
+    })
+    assert rejected.status_code == 422
+
+
+def test_leads_only_retrieve_their_own_codes_and_expired_code_is_rejected(client, db):
+    lead_a = client.post("/api/v1/auth/register/team-lead", json={
+        "email": "isolation.a@example.com",
+        "password": strong_password(),
+        "re_enter_password": strong_password(),
+    }).json()
+    lead_b = client.post("/api/v1/auth/register/team-lead", json={
+        "email": "isolation.b@example.com",
+        "password": strong_password(),
+        "re_enter_password": strong_password(),
+    }).json()
+    headers_a = {"Authorization": f"Bearer {lead_a['access_token']}"}
+    headers_b = {"Authorization": f"Bearer {lead_b['access_token']}"}
+
+    code_a = client.get("/api/v1/team-lead/joining-code", headers=headers_a).json()
+    code_b = client.get("/api/v1/team-lead/joining-code", headers=headers_b).json()
+    assert code_a["code"] == lead_a["joining_code"]["code"]
+    assert code_b["code"] == lead_b["joining_code"]["code"]
+    assert code_a["code"] != code_b["code"]
+    assert code_a["team"]["id"] == lead_a["user"]["team"]["id"]
+    assert code_b["team"]["id"] == lead_b["user"]["team"]["id"]
+
+    row = db.scalar(select(TeamJoiningCode).where(
+        TeamJoiningCode.code_hash.is_not(None),
+        TeamJoiningCode.team_id == db.scalar(select(Team.id).where(Team.lead_user_id == lead_a["user"]["id"])),
+        TeamJoiningCode.is_active.is_(True),
+    ))
+    row.expires_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+    db.commit()
+    pending = client.post("/api/v1/auth/register/employee/pending", json={
+        "email": "expired.code.user@example.com",
+        "password": strong_password(),
+        "re_enter_password": strong_password(),
+    })
+    assert pending.status_code == 200
+    rejected = client.post("/api/v1/auth/register/employee", json={
+        "email": "expired.code.user@example.com",
+        "joining_code": code_a["code"],
+    })
+    assert rejected.status_code == 422
 
 
 def test_duplicate_registration_and_revoked_joining_code_are_rejected(client):

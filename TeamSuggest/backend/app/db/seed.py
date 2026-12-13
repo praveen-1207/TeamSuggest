@@ -115,6 +115,8 @@ def seed_demo(db: Session, employee_hash: str, lead_hash: str) -> None:
             db.flush()
             db.add(TeamMembership(user_id=u.id, team_id=teams[team].id, role=role))
         users[email] = u
+        if role == Role.TEAM_LEAD and teams[team].lead_user_id is None:
+            teams[team].lead_user_id = u.id
     db.flush()
 
     projects: dict[str, Project] = {}

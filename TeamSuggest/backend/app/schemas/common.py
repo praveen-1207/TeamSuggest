@@ -143,5 +143,13 @@ class JoiningCodeOut(ApiModel):
     team: TeamRef
 
 
+class JoiningCodeSettingsOut(ApiModel):
+    code: str | None
+    is_active: bool
+    created_at: datetime | None
+    expires_at: datetime | None
+    team: TeamRef
+
+
 class PendingRegistrationOut(ApiModel):
     email: str

@@ -14,7 +14,8 @@ from app.core.config import get_settings
 from app.core.errors import Conflict, TooManyRequests, Unauthorized, Unprocessable
 from app.core.principal import Principal
 from app.core.security import (TokenError, create_access_token, decode_access_token, hash_refresh_token,
-                               new_refresh_token, password_needs_rehash, hash_password, verify_password)
+                               decrypt_joining_code, encrypt_joining_code, new_refresh_token,
+                               password_needs_rehash, hash_password, verify_password)
 from app.models import (PendingEmployeeRegistration, RefreshToken, Team, TeamJoiningCode,
                         TeamMembership, User)
 from app.models.enums import Role
@@ -79,29 +80,34 @@ def register_team_lead(db: Session, email: str, password: str, re_enter_password
     if users_repo.get_by_email(db, email):
         raise Conflict("An account with this email already exists")
 
-    user = User(email=email, employee_code=_unique_employee_code(db, Role.TEAM_LEAD),
-                full_name=_team_name(email).replace(" Team", ""),
-                password_hash=hash_password(password), is_active=True)
-    db.add(user)
-    db.flush()
+    try:
+        user = User(email=email, employee_code=_unique_employee_code(db, Role.TEAM_LEAD),
+                    full_name=_team_name(email).replace(" Team", ""),
+                    password_hash=hash_password(password), is_active=True)
+        db.add(user)
+        db.flush()
 
-    team_name = _team_name(email)
-    base_name = team_name
-    suffix = 2
-    while db.scalar(select(Team.id).where(Team.name == team_name)) is not None:
-        team_name = f"{base_name} {suffix}"
-        suffix += 1
-    team = Team(code=_unique_team_code(db), name=team_name, description=None, lead_user_id=user.id)
-    db.add(team)
-    db.flush()
-    db.add(TeamMembership(user_id=user.id, team_id=team.id, role=Role.TEAM_LEAD))
+        team_name = _team_name(email)
+        base_name = team_name
+        suffix = 2
+        while db.scalar(select(Team.id).where(Team.name == team_name)) is not None:
+            team_name = f"{base_name} {suffix}"
+            suffix += 1
+        team = Team(code=_unique_team_code(db), name=team_name, description=None, lead_user_id=user.id)
+        db.add(team)
+        db.flush()
+        db.add(TeamMembership(user_id=user.id, team_id=team.id, role=Role.TEAM_LEAD))
 
-    raw_code = _random_code()
-    db.add(TeamJoiningCode(team_id=team.id, code_hash=_code_hash(raw_code),
-                           expires_at=None, is_active=True))
-    principal = users_repo._to_principal(user, Role.TEAM_LEAD, team)
-    raw_refresh = _issue(db, user.id, uuid.uuid4())
-    db.commit()
+        raw_code = _random_code()
+        db.add(TeamJoiningCode(team_id=team.id, code_hash=_code_hash(raw_code),
+                               code_ciphertext=encrypt_joining_code(raw_code),
+                               expires_at=None, is_active=True))
+        principal = users_repo._to_principal(user, Role.TEAM_LEAD, team)
+        raw_refresh = _issue(db, user.id, uuid.uuid4())
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
     access, ttl = create_access_token(user.id)
     return principal, access, ttl, raw_refresh, raw_code
 
@@ -143,7 +149,7 @@ def complete_employee_registration(db: Session, email: str, joining_code: str) -
     invite = db.scalar(select(TeamJoiningCode).where(
         TeamJoiningCode.code_hash == digest,
         TeamJoiningCode.is_active.is_(True),
-    ))
+    ).with_for_update())
     if invite is None or (invite.expires_at is not None and invite.expires_at <= _now()) or invite.revoked_at is not None:
         raise Unprocessable("Invalid or revoked team joining code")
 
@@ -151,45 +157,72 @@ def complete_employee_registration(db: Session, email: str, joining_code: str) -
     if team is None:
         raise Unprocessable("Invalid team joining code")
 
-    user = User(email=email, employee_code=_unique_employee_code(db, Role.EMPLOYEE),
-                full_name=_team_name(email).replace(" Team", ""),
-                password_hash=pending.password_hash, is_active=True)
-    db.add(user)
-    db.flush()
-    db.add(TeamMembership(user_id=user.id, team_id=team.id, role=Role.EMPLOYEE))
-    db.delete(pending)
-    principal = users_repo._to_principal(user, Role.EMPLOYEE, team)
-    raw_refresh = _issue(db, user.id, uuid.uuid4())
-    db.commit()
+    try:
+        user = User(email=email, employee_code=_unique_employee_code(db, Role.EMPLOYEE),
+                    full_name=_team_name(email).replace(" Team", ""),
+                    password_hash=pending.password_hash, is_active=True)
+        db.add(user)
+        db.flush()
+        db.add(TeamMembership(user_id=user.id, team_id=team.id, role=Role.EMPLOYEE))
+        db.delete(pending)
+        principal = users_repo._to_principal(user, Role.EMPLOYEE, team)
+        raw_refresh = _issue(db, user.id, uuid.uuid4())
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
     access, ttl = create_access_token(user.id)
     return principal, access, ttl, raw_refresh
 
 
-def generate_joining_code(db: Session, p: Principal) -> tuple[str, Team]:
+def generate_joining_code(db: Session, p: Principal) -> tuple[str, TeamJoiningCode, Team]:
+    team = db.scalar(select(Team).where(Team.id == p.team_id).with_for_update())
+    if team is None or team.lead_user_id != p.user_id:
+        raise Unauthorized("Team ownership could not be verified")
+    try:
+        db.execute(update(TeamJoiningCode).where(
+            TeamJoiningCode.team_id == p.team_id,
+            TeamJoiningCode.is_active.is_(True),
+        ).values(is_active=False, revoked_at=_now()))
+        raw_code = _random_code()
+        invite = TeamJoiningCode(team_id=p.team_id, code_hash=_code_hash(raw_code),
+                                 code_ciphertext=encrypt_joining_code(raw_code),
+                                 expires_at=None, is_active=True)
+        db.add(invite)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    return raw_code, invite, team
+
+
+def current_joining_code(db: Session, p: Principal) -> tuple[str | None, TeamJoiningCode | None, Team]:
     team = db.get(Team, p.team_id)
     if team is None or team.lead_user_id != p.user_id:
         raise Unauthorized("Team ownership could not be verified")
-    db.execute(update(TeamJoiningCode).where(
+    row = db.scalar(select(TeamJoiningCode).where(
         TeamJoiningCode.team_id == p.team_id,
-        TeamJoiningCode.is_active.is_(True),
-    ).values(is_active=False, revoked_at=_now()))
-    raw_code = _random_code()
-    invite = TeamJoiningCode(team_id=p.team_id, code_hash=_code_hash(raw_code),
-                             expires_at=None, is_active=True)
-    db.add(invite)
-    db.commit()
-    return raw_code, team
+    ).order_by(TeamJoiningCode.created_at.desc(), TeamJoiningCode.id.desc()))
+    valid_now = row is not None and row.is_active and row.revoked_at is None and (
+        row.expires_at is None or row.expires_at > _now()
+    )
+    code = decrypt_joining_code(row.code_ciphertext) if valid_now and row.code_ciphertext else None
+    return code, row, team
 
 
 def revoke_joining_code(db: Session, p: Principal) -> None:
-    team = db.get(Team, p.team_id)
+    team = db.scalar(select(Team).where(Team.id == p.team_id).with_for_update())
     if team is None or team.lead_user_id != p.user_id:
         raise Unauthorized("Team ownership could not be verified")
-    db.execute(update(TeamJoiningCode).where(
-        TeamJoiningCode.team_id == p.team_id,
-        TeamJoiningCode.is_active.is_(True),
-    ).values(is_active=False, revoked_at=_now()))
-    db.commit()
+    try:
+        db.execute(update(TeamJoiningCode).where(
+            TeamJoiningCode.team_id == p.team_id,
+            TeamJoiningCode.is_active.is_(True),
+        ).values(is_active=False, revoked_at=_now()))
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
 
 
 def login(db: Session, email: str, password: str, ip: str) -> tuple[Principal, str, int, str]:

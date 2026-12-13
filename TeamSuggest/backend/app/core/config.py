@@ -45,6 +45,7 @@ class Settings(BaseSettings):
 
     # --- auth -----------------------------------------------------------------------
     jwt_secret: SecretStr
+    team_joining_code_encryption_key: SecretStr | None = None
     jwt_algorithm: Literal["HS256"] = "HS256"
     jwt_issuer: str = "teamsuggest"
     access_token_minutes: int = 15
@@ -92,9 +93,16 @@ class Settings(BaseSettings):
         secret = self.jwt_secret.get_secret_value()
         if len(secret) < 32:
             raise ValueError("JWT_SECRET must be at least 32 characters")
+        code_key = self.team_joining_code_encryption_key.get_secret_value() if self.team_joining_code_encryption_key else None
+        if code_key is not None and len(code_key) < 32:
+            raise ValueError("TEAM_JOINING_CODE_ENCRYPTION_KEY must be at least 32 characters")
         if self.environment == "production":
             if any(m in secret.lower() for m in INSECURE_SECRET_MARKERS):
                 raise ValueError("JWT_SECRET looks like a placeholder; generate a real one")
+            if code_key is None:
+                raise ValueError("TEAM_JOINING_CODE_ENCRYPTION_KEY must be set in production")
+            if any(m in code_key.lower() for m in INSECURE_SECRET_MARKERS):
+                raise ValueError("TEAM_JOINING_CODE_ENCRYPTION_KEY looks like a placeholder; generate a real one")
             # CORS_ORIGINS must be set deliberately: the development default (localhost) must never leak into production
             if "cors_origins" not in self.model_fields_set or not self.cors_origins or "*" in self.cors_origins:
                 raise ValueError("CORS_ORIGINS must be set explicitly (exact origins, no wildcard) in production")

@@ -13,6 +13,7 @@ Real values live only in Render's backend environment or in local `backend/.env`
 | `DB_CONNECT_TIMEOUT` | no | `15` | Seconds to wait for a new connection (Neon may need a few seconds to wake from scale-to-zero). |
 | `DB_CONNECT_RETRIES` | no | `3` | Attempts per new connection (back-off 0.5 s, 1 s, …). |
 | `JWT_SECRET` | **yes** | — | ≥ 32 random chars. Production rejects placeholder-looking values. Generate: `python -c "import secrets;print(secrets.token_urlsafe(64))"`. |
+| `TEAM_JOINING_CODE_ENCRYPTION_KEY` | **yes in prod** | — | ≥ 32 random chars. Encrypts recoverable joining codes separately from their lookup hashes. Keep it stable and backed up; changing it makes previously encrypted codes unreadable (their hashes still validate, but leads must regenerate codes to view/share them). Generate: `python -c "import secrets;print(secrets.token_urlsafe(48))"`. |
 | `JWT_ALGORITHM` / `JWT_ISSUER` | no | `HS256` / `teamsuggest` | Fixed algorithm list (no `alg` confusion). |
 | `ACCESS_TOKEN_MINUTES` | no | `15` | Access-token lifetime. |
 | `REFRESH_TOKEN_DAYS` | no | `7` | Refresh-token (cookie) lifetime. |
@@ -42,7 +43,6 @@ Test suite only: `TEST_DATABASE_URL` (database name **must end in `_test`**). Fo
 | Variable | Default | Description |
 |---|---|---|
 | `VITE_API_BASE_URL` | *(empty)* | **Leave empty** with the Vercel `/api` proxy and with the Vite dev proxy: requests go to the same origin at `/api/v1`. Set to `https://your-api.onrender.com` only for direct cross-site mode (also requires CORS + `COOKIE_SAMESITE=none`). |
-| `VITE_SHOW_DEMO_CREDENTIALS` | `false` | `true` shows the "tap to fill" demo card. When not `true` the demo strings are removed from the bundle (checked by `npm run check:bundle`). |
 | `VITE_DEV_API_TARGET` | `http://127.0.0.1:8000` | Dev-server proxy target (`vite.config.ts`; not used in production). |
 
 Vercel `vercel.json` is **not** environment-driven: the API origin in its `/api` rewrite is edited in the file (a public URL, not a secret); see DEPLOYMENT.md.

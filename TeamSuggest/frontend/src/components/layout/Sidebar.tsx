@@ -1,4 +1,4 @@
-import { ClipboardCheck, ClipboardList, FolderCog, House, LayoutDashboard, LogOut, Menu, User, Users, type LucideIcon } from 'lucide-react';
+import { ClipboardCheck, ClipboardList, FolderCog, House, LayoutDashboard, LogOut, Menu, Settings, User, Users, type LucideIcon } from 'lucide-react';
 import { memo, useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
@@ -45,7 +45,7 @@ function SidebarImpl() {
         { to: '/lead/team', label: 'Team Overview', icon: Users },
         { to: '/lead/projects', label: 'Project Access', icon: FolderCog },
         { to: '/lead/review', label: 'Suggestion Review', icon: ClipboardCheck },
-        { to: '/lead/profile', label: 'Profile', icon: User },
+        { to: '/lead/profile', label: 'Settings', icon: Settings },
       ]
     : [
         { to: '/employee', label: 'Home', icon: House, end: true },
