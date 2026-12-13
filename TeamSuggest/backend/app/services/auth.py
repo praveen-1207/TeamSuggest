@@ -50,6 +50,15 @@ def _random_code() -> str:
     return "TS-" + secrets.token_urlsafe(12).replace("-", "").replace("_", "").upper()
 
 
+def _create_joining_code(db: Session, team_id: uuid.UUID) -> tuple[str, TeamJoiningCode]:
+    raw_code = _random_code()
+    invite = TeamJoiningCode(team_id=team_id, code_hash=_code_hash(raw_code),
+                             code_ciphertext=encrypt_joining_code(raw_code),
+                             expires_at=None, is_active=True)
+    db.add(invite)
+    return raw_code, invite
+
+
 def _unique_team_code(db: Session) -> str:
     for _ in range(20):
         code = "TEAM-" + secrets.token_hex(4).upper()
@@ -98,10 +107,7 @@ def register_team_lead(db: Session, email: str, password: str, re_enter_password
         db.flush()
         db.add(TeamMembership(user_id=user.id, team_id=team.id, role=Role.TEAM_LEAD))
 
-        raw_code = _random_code()
-        db.add(TeamJoiningCode(team_id=team.id, code_hash=_code_hash(raw_code),
-                               code_ciphertext=encrypt_joining_code(raw_code),
-                               expires_at=None, is_active=True))
+        raw_code, _ = _create_joining_code(db, team.id)
         principal = users_repo._to_principal(user, Role.TEAM_LEAD, team)
         raw_refresh = _issue(db, user.id, uuid.uuid4())
         db.commit()
@@ -184,11 +190,7 @@ def generate_joining_code(db: Session, p: Principal) -> tuple[str, TeamJoiningCo
             TeamJoiningCode.team_id == p.team_id,
             TeamJoiningCode.is_active.is_(True),
         ).values(is_active=False, revoked_at=_now()))
-        raw_code = _random_code()
-        invite = TeamJoiningCode(team_id=p.team_id, code_hash=_code_hash(raw_code),
-                                 code_ciphertext=encrypt_joining_code(raw_code),
-                                 expires_at=None, is_active=True)
-        db.add(invite)
+        raw_code, invite = _create_joining_code(db, team.id)
         db.commit()
     except Exception:
         db.rollback()
@@ -197,13 +199,21 @@ def generate_joining_code(db: Session, p: Principal) -> tuple[str, TeamJoiningCo
 
 
 def current_joining_code(db: Session, p: Principal) -> tuple[str | None, TeamJoiningCode | None, Team]:
-    team = db.get(Team, p.team_id)
+    team = db.scalar(select(Team).where(Team.id == p.team_id).with_for_update())
     if team is None or team.lead_user_id != p.user_id:
         raise Unauthorized("Team ownership could not be verified")
     row = db.scalar(select(TeamJoiningCode).where(
         TeamJoiningCode.team_id == p.team_id,
     ).order_by(TeamJoiningCode.created_at.desc(), TeamJoiningCode.id.desc()))
-    valid_now = row is not None and row.is_active and row.revoked_at is None and (
+    if row is None:
+        try:
+            code, row = _create_joining_code(db, team.id)
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
+        return code, row, team
+    valid_now = row.is_active and row.revoked_at is None and (
         row.expires_at is None or row.expires_at > _now()
     )
     code = decrypt_joining_code(row.code_ciphertext) if valid_now and row.code_ciphertext else None

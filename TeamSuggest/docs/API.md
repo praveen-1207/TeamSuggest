@@ -55,7 +55,7 @@ List filters: `q` (title or `SUG-123`), `status` (`PENDING|UNDER_REVIEW|APPROVED
 | GET | `/team-lead/suggestions` | all team suggestions; `project_id` of another team → `404` |
 | GET | `/team-lead/suggestions/{id}` | detail; `404` for another team's id |
 | PATCH | `/team-lead/suggestions/{id}/status` | `{status, remarks?}` — remarks ≥ 5 chars **required** for `APPROVED`/`REJECTED`; transitions per the state machine; records review + history atomically |
-| GET | `/team-lead/joining-code` | code and status for the authenticated lead's owned team; raw code is encrypted at rest and never returned for revoked codes |
+| GET | `/team-lead/joining-code` | returns the code and status for the authenticated lead's owned team; creates a code only for legacy teams with no joining-code records; raw code is encrypted at rest and never returned for revoked codes |
 | POST | `/team-lead/joining-code` | creates a replacement code and revokes prior active codes; existing memberships are unchanged |
 | POST | `/team-lead/joining-code/revoke` | revokes active codes for the authenticated lead's own team; existing memberships are unchanged |
 | GET/PATCH | `/team-lead/profile` | same as employee |

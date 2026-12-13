@@ -1,10 +1,12 @@
 from datetime import datetime, timedelta, timezone
 
+import pytest
 from sqlalchemy import select
 
 from app.core.security import decrypt_joining_code
 from app.models import PendingEmployeeRegistration, Team, TeamJoiningCode, TeamMembership, User
 from app.models.enums import Role
+from app.services import auth as auth_service
 
 
 def strong_password():
@@ -33,6 +35,11 @@ def test_team_lead_registration_creates_team_membership_and_joining_code(client,
         TeamJoiningCode.is_active.is_(True),
     ))
     assert invite is not None
+    active_codes = db.scalars(select(TeamJoiningCode).where(
+        TeamJoiningCode.team_id == team.id,
+        TeamJoiningCode.is_active.is_(True),
+    )).all()
+    assert len(active_codes) == 1
     assert invite.code_hash != body["joining_code"]["code"]
     assert decrypt_joining_code(invite.code_ciphertext) == body["joining_code"]["code"]
 
@@ -42,6 +49,61 @@ def test_team_lead_registration_creates_team_membership_and_joining_code(client,
     assert current.status_code == 200
     assert current.json()["code"] == body["joining_code"]["code"]
     assert current.json()["is_active"] is True
+
+
+def test_legacy_team_lead_without_code_gets_one_without_membership_changes(client, db):
+    lead = client.post("/api/v1/auth/login", json={
+        "email": "lead@teamsuggest.demo",
+        "password": "lead1234",
+    })
+    assert lead.status_code == 200
+    auth = {"Authorization": f"Bearer {lead.json()['access_token']}"}
+    team = db.scalar(select(Team).where(Team.lead_user_id == lead.json()["user"]["id"]))
+    membership = db.scalar(select(TeamMembership).where(
+        TeamMembership.user_id == lead.json()["user"]["id"],
+    ))
+    assert team is not None
+    assert membership is not None
+    assert db.scalar(select(TeamJoiningCode.id).where(TeamJoiningCode.team_id == team.id)) is None
+
+    response = client.get("/api/v1/team-lead/joining-code", headers=auth)
+
+    assert response.status_code == 200
+    assert response.json()["code"].startswith("TS-")
+    assert response.json()["is_active"] is True
+    assert response.json()["team"]["id"] == str(team.id)
+    persisted = db.scalars(select(TeamJoiningCode).where(
+        TeamJoiningCode.team_id == team.id,
+        TeamJoiningCode.is_active.is_(True),
+    )).all()
+    assert len(persisted) == 1
+    assert decrypt_joining_code(persisted[0].code_ciphertext) == response.json()["code"]
+    assert db.scalar(select(TeamMembership).where(
+        TeamMembership.user_id == lead.json()["user"]["id"],
+    )).id == membership.id
+    again = client.get("/api/v1/team-lead/joining-code", headers=auth)
+    assert again.json()["code"] == response.json()["code"]
+    assert len(db.scalars(select(TeamJoiningCode).where(
+        TeamJoiningCode.team_id == team.id,
+        TeamJoiningCode.is_active.is_(True),
+    )).all()) == 1
+
+
+def test_team_lead_registration_rolls_back_if_joining_code_encryption_fails(client, db, monkeypatch):
+    def fail_encryption(_code):
+        raise RuntimeError("encryption unavailable")
+
+    monkeypatch.setattr(auth_service, "encrypt_joining_code", fail_encryption)
+    with pytest.raises(RuntimeError, match="encryption unavailable"):
+        auth_service.register_team_lead(
+            db, "rollback.lead@example.com", strong_password(), strong_password()
+        )
+
+    assert db.scalar(select(User.id).where(User.email == "rollback.lead@example.com")) is None
+    assert db.scalar(select(Team.id).where(Team.name == "Rollback Lead Team")) is None
+    assert db.scalar(select(TeamMembership.id).join(User).where(
+        User.email == "rollback.lead@example.com",
+    )) is None
 
 
 def test_employee_registration_requires_valid_joining_code_and_creates_no_incomplete_user(client, db):
@@ -191,6 +253,10 @@ def test_duplicate_registration_and_revoked_joining_code_are_rejected(client):
     headers = {"Authorization": f"Bearer {lead.json()['access_token']}"}
     revoked = client.post("/api/v1/team-lead/joining-code/revoke", headers=headers)
     assert revoked.status_code == 204
+    settings = client.get("/api/v1/team-lead/joining-code", headers=headers)
+    assert settings.status_code == 200
+    assert settings.json()["code"] is None
+    assert settings.json()["is_active"] is False
 
     employee = client.post("/api/v1/auth/register/employee/pending", json={
         "email": "revoked.employee@example.com",
