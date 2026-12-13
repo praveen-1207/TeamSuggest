@@ -1,0 +1,8 @@
+{
+  "name": "teamsuggest-e2e",
+  "private": true,
+  "type": "module",
+  "description": "Optional real-browser E2E (headless Chromium via npm; no browser download needed).",
+  "scripts": { "e2e": "node e2e.mjs" },
+  "dependencies": { "@sparticuz/chromium": "^158.0.1", "puppeteer-core": "^26.1.0" }
+}

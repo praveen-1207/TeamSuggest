@@ -1,0 +1,22 @@
+# secrets / local config
+.env
+.env.*
+!.env.example
+backend/.env
+frontend/.env
+frontend/.env.local
+# python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+*.egg-info/
+# node
+node_modules/
+frontend/dist/
+tests/node_modules/
+# os / editor
+.DS_Store
+.idea/
+.vscode/
+*.log

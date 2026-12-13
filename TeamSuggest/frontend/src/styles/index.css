@@ -1,0 +1,24 @@
+@import '@fontsource/syne/600.css';
+@import '@fontsource/syne/700.css';
+@import '@fontsource/syne/800.css';
+@import '@fontsource/lato/400.css';
+@import '@fontsource/lato/700.css';
+@import '@fontsource/red-hat-mono/400.css';
+@import '@fontsource/red-hat-mono/500.css';
+@import '@fontsource/red-hat-mono/600.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Design system: flat planes, no shadows/blur. Crisp 120ms state transitions. */
+@layer base {
+  html { -webkit-text-size-adjust: 100%; }
+  body { @apply bg-chalk text-ink font-body min-h-screen; }
+  dialog::backdrop { background: rgb(17 18 15 / 0.4); }
+  dialog { margin: auto; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}

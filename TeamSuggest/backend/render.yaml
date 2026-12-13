@@ -1,0 +1,31 @@
+# Render Blueprint for the API. Render looks for render.yaml at the REPO ROOT by default; this file lives in backend/,
+# so when creating the Blueprint set  "Blueprint Path" = backend/render.yaml  (or create the web service manually
+# with the same values). See docs/DEPLOYMENT.md. Secrets are entered in the dashboard (sync: false), never committed.
+services:
+  - type: web
+    name: teamsuggest-api
+    runtime: python
+    plan: free                 # free web services spin down after ~15 min idle; first request then takes ~1 min
+    rootDir: backend           # relative to the repository root
+    buildCommand: pip install -r requirements.txt
+    # Migrations use DATABASE_URL_DIRECT (Neon's non-pooled URL). `--no-proxy-headers` is deliberate: the app derives the
+    # client IP itself from TRUSTED_PROXY_HOPS; never use --forwarded-allow-ips='*' (lets clients spoof their IP).
+    startCommand: alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT --no-proxy-headers
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.3
+      - key: ENVIRONMENT
+        value: production
+      - key: DATABASE_URL            # Neon POOLED connection string (host contains -pooler), with ?sslmode=require
+        sync: false
+      - key: DATABASE_URL_DIRECT     # Neon DIRECT connection string (used only by Alembic)
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CORS_ORIGINS            # exact https origin(s) of the frontend, comma-separated (also used for the CSRF Origin check)
+        sync: false
+      - key: COOKIE_SAMESITE         # "lax" with the same-origin Vercel /api proxy (recommended)
+        value: lax
+      - key: TRUSTED_PROXY_HOPS      # Vercel rewrite -> Render load balancer = 2 (verify after deploy: docs/DEPLOYMENT.md)
+        value: "2"
