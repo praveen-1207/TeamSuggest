@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import logging
+import hashlib
+import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -9,11 +11,13 @@ from sqlalchemy.orm import Session
 
 from app.core import rate_limit
 from app.core.config import get_settings
-from app.core.errors import TooManyRequests, Unauthorized
+from app.core.errors import Conflict, TooManyRequests, Unauthorized, Unprocessable
 from app.core.principal import Principal
 from app.core.security import (TokenError, create_access_token, decode_access_token, hash_refresh_token,
                                new_refresh_token, password_needs_rehash, hash_password, verify_password)
-from app.models import RefreshToken
+from app.models import (PendingEmployeeRegistration, RefreshToken, Team, TeamJoiningCode,
+                        TeamMembership, User)
+from app.models.enums import Role
 from app.repositories import users as users_repo
 
 log = logging.getLogger("teamsuggest.auth")
@@ -35,6 +39,157 @@ def _issue(db: Session, user_id: uuid.UUID, family_id: uuid.UUID) -> str:
     db.add(RefreshToken(user_id=user_id, family_id=family_id, token_hash=digest,
                         expires_at=_now() + timedelta(days=get_settings().refresh_token_days)))
     return raw
+
+
+def _code_hash(code: str) -> str:
+    return hashlib.sha256(code.strip().upper().encode("utf-8")).hexdigest()
+
+
+def _random_code() -> str:
+    return "TS-" + secrets.token_urlsafe(12).replace("-", "").replace("_", "").upper()
+
+
+def _unique_team_code(db: Session) -> str:
+    for _ in range(20):
+        code = "TEAM-" + secrets.token_hex(4).upper()
+        if db.scalar(select(Team.id).where(Team.code == code)) is None:
+            return code
+    raise Unprocessable("Unable to create a unique team code")
+
+
+def _unique_employee_code(db: Session, role: Role) -> str:
+    prefix = "LEAD-" if role == Role.TEAM_LEAD else "EMP-"
+    for _ in range(20):
+        code = prefix + secrets.token_hex(3).upper()
+        if db.scalar(select(User.employee_code).where(User.employee_code == code)) is None:
+            return code
+    raise Unprocessable("Unable to create a unique account code")
+
+
+def _team_name(email: str) -> str:
+    local = email.split("@", 1)[0].replace(".", " ").replace("_", " ").replace("-", " ").strip()
+    words = " ".join(w.capitalize() for w in local.split())
+    return f"{words or 'New'} Team"
+
+
+def register_team_lead(db: Session, email: str, password: str, re_enter_password: str) -> tuple[Principal, str, int, str, str]:
+    email = email.strip().lower()
+    if password != re_enter_password:
+        raise Unprocessable("Passwords do not match")
+    if users_repo.get_by_email(db, email):
+        raise Conflict("An account with this email already exists")
+
+    user = User(email=email, employee_code=_unique_employee_code(db, Role.TEAM_LEAD),
+                full_name=_team_name(email).replace(" Team", ""),
+                password_hash=hash_password(password), is_active=True)
+    db.add(user)
+    db.flush()
+
+    team_name = _team_name(email)
+    base_name = team_name
+    suffix = 2
+    while db.scalar(select(Team.id).where(Team.name == team_name)) is not None:
+        team_name = f"{base_name} {suffix}"
+        suffix += 1
+    team = Team(code=_unique_team_code(db), name=team_name, description=None, lead_user_id=user.id)
+    db.add(team)
+    db.flush()
+    db.add(TeamMembership(user_id=user.id, team_id=team.id, role=Role.TEAM_LEAD))
+
+    raw_code = _random_code()
+    db.add(TeamJoiningCode(team_id=team.id, code_hash=_code_hash(raw_code),
+                           expires_at=None, is_active=True))
+    principal = users_repo._to_principal(user, Role.TEAM_LEAD, team)
+    raw_refresh = _issue(db, user.id, uuid.uuid4())
+    db.commit()
+    access, ttl = create_access_token(user.id)
+    return principal, access, ttl, raw_refresh, raw_code
+
+
+def start_employee_registration(db: Session, email: str, password: str, re_enter_password: str) -> str:
+    email = email.strip().lower()
+    if password != re_enter_password:
+        raise Unprocessable("Passwords do not match")
+    if users_repo.get_by_email(db, email):
+        raise Conflict("An account with this email already exists")
+
+    existing = db.scalar(select(PendingEmployeeRegistration).where(PendingEmployeeRegistration.email == email))
+    now = _now()
+    if existing:
+        if existing.expires_at > now:
+            raise Conflict("A registration for this email is already pending")
+        db.delete(existing)
+    pending = PendingEmployeeRegistration(email=email, password_hash=hash_password(password),
+                                          expires_at=now + timedelta(minutes=30))
+    db.add(pending)
+    db.commit()
+    return email
+
+
+def complete_employee_registration(db: Session, email: str, joining_code: str) -> tuple[Principal, str, int, str]:
+    email = email.strip().lower()
+    pending = db.scalar(select(PendingEmployeeRegistration).where(PendingEmployeeRegistration.email == email))
+    if pending is None or pending.expires_at <= _now():
+        if pending is not None:
+            db.delete(pending)
+            db.commit()
+        raise Unprocessable("Registration has expired. Start again.")
+    if users_repo.get_by_email(db, email):
+        db.delete(pending)
+        db.commit()
+        raise Conflict("An account with this email already exists")
+
+    digest = _code_hash(joining_code)
+    invite = db.scalar(select(TeamJoiningCode).where(
+        TeamJoiningCode.code_hash == digest,
+        TeamJoiningCode.is_active.is_(True),
+    ))
+    if invite is None or (invite.expires_at is not None and invite.expires_at <= _now()) or invite.revoked_at is not None:
+        raise Unprocessable("Invalid or revoked team joining code")
+
+    team = db.get(Team, invite.team_id)
+    if team is None:
+        raise Unprocessable("Invalid team joining code")
+
+    user = User(email=email, employee_code=_unique_employee_code(db, Role.EMPLOYEE),
+                full_name=_team_name(email).replace(" Team", ""),
+                password_hash=pending.password_hash, is_active=True)
+    db.add(user)
+    db.flush()
+    db.add(TeamMembership(user_id=user.id, team_id=team.id, role=Role.EMPLOYEE))
+    db.delete(pending)
+    principal = users_repo._to_principal(user, Role.EMPLOYEE, team)
+    raw_refresh = _issue(db, user.id, uuid.uuid4())
+    db.commit()
+    access, ttl = create_access_token(user.id)
+    return principal, access, ttl, raw_refresh
+
+
+def generate_joining_code(db: Session, p: Principal) -> tuple[str, Team]:
+    team = db.get(Team, p.team_id)
+    if team is None or team.lead_user_id != p.user_id:
+        raise Unauthorized("Team ownership could not be verified")
+    db.execute(update(TeamJoiningCode).where(
+        TeamJoiningCode.team_id == p.team_id,
+        TeamJoiningCode.is_active.is_(True),
+    ).values(is_active=False, revoked_at=_now()))
+    raw_code = _random_code()
+    invite = TeamJoiningCode(team_id=p.team_id, code_hash=_code_hash(raw_code),
+                             expires_at=None, is_active=True)
+    db.add(invite)
+    db.commit()
+    return raw_code, team
+
+
+def revoke_joining_code(db: Session, p: Principal) -> None:
+    team = db.get(Team, p.team_id)
+    if team is None or team.lead_user_id != p.user_id:
+        raise Unauthorized("Team ownership could not be verified")
+    db.execute(update(TeamJoiningCode).where(
+        TeamJoiningCode.team_id == p.team_id,
+        TeamJoiningCode.is_active.is_(True),
+    ).values(is_active=False, revoked_at=_now()))
+    db.commit()
 
 
 def login(db: Session, email: str, password: str, ip: str) -> tuple[Principal, str, int, str]:

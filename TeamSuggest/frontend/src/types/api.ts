@@ -44,4 +44,9 @@ export interface SuggestionCreate {
 export interface ListParams { page?: number; page_size?: number; q?: string; status?: SuggestionStatus | ''; project_id?: string }
 export interface ProfileUpdate { display_name?: string; profile_note?: string }
 
+export interface RegisterCredentials { email: string; password: string; re_enter_password: string }
+export interface PendingRegistration { email: string }
+export interface EmployeeJoin { email: string; joining_code: string }
+export interface LeadRegistration extends TokenResponse { joining_code: { code: string; team: TeamRef } }
+
 export interface ApiErrorBody { error: { code: string; message: string; details?: unknown } }

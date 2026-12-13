@@ -4,8 +4,7 @@
     python -m app.db.seed --reset        # wipes all app tables first (refused in production)
 
 Passwords come from SEED_EMPLOYEE_PASSWORD / SEED_LEAD_PASSWORD. Outside production they default to the
-documented local-dev values shown on the login screen (demo1234 / lead1234). In production the script
-refuses to run unless --allow-production is given AND both variables are set (>= 12 chars).
+documented local-dev values for isolated test databases. It never runs against production.
 """
 from __future__ import annotations
 
@@ -162,26 +161,18 @@ def seed_demo(db: Session, employee_hash: str, lead_hash: str) -> None:
 
 
 APP_TABLES = ("suggestion_status_history, suggestion_reviews, suggestions, project_assignments, projects, "
-              "team_memberships, refresh_tokens, users, teams")
+              "team_joining_codes, pending_employee_registrations, team_memberships, refresh_tokens, users, teams")
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--reset", action="store_true", help="truncate all app tables first (never in production)")
-    ap.add_argument("--allow-production", action="store_true")
     args = ap.parse_args(argv)
     s = get_settings()
     emp_pw, lead_pw = os.getenv("SEED_EMPLOYEE_PASSWORD"), os.getenv("SEED_LEAD_PASSWORD")
     if s.is_production:
-        if not args.allow_production:
-            print("Refusing to seed demo data in production (use --allow-production if you really mean it).")
-            return 2
-        if args.reset:
-            print("--reset is never allowed in production.")
-            return 2
-        if not (emp_pw and lead_pw and len(emp_pw) >= 12 and len(lead_pw) >= 12):
-            print("In production set SEED_EMPLOYEE_PASSWORD and SEED_LEAD_PASSWORD (>= 12 chars each).")
-            return 2
+        print("Refusing to seed demo data in production.")
+        return 2
     if args.reset and not is_loopback_database(s.database_url):
         print("--reset is allowed only for a local loopback database.")
         return 2

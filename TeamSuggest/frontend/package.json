@@ -12,7 +12,7 @@
     "prebuild": "node scripts/check-deploy-config.mjs",
     "postbuild": "node scripts/check-bundle.mjs",
     "check:bundle": "node scripts/check-bundle.mjs",
-    "check:deploy": "CHECK_DEPLOY_CONFIG=1 node scripts/check-deploy-config.mjs"
+    "check:deploy": "node scripts/check-deploy-config.mjs --check"
   },
   "dependencies": {
     "@fontsource/lato": "^5.3.1",

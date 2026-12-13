@@ -2,7 +2,7 @@
 // whose /api rewrite still points at a placeholder, which would produce a "backend communication error" at runtime.
 import { readFileSync } from 'node:fs';
 
-if (!process.env.VERCEL && process.env.CHECK_DEPLOY_CONFIG !== '1') {
+if (!process.env.VERCEL && process.env.CHECK_DEPLOY_CONFIG !== '1' && !process.argv.includes('--check')) {
   console.log('check-deploy-config: not a Vercel build, skipped');
   process.exit(0);
 }

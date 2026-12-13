@@ -9,12 +9,24 @@ from app.api.deps import require_team_lead
 from app.core.principal import Principal
 from app.db.session import get_db
 from app.models.enums import SuggestionStatus
-from app.schemas.common import (ListParams, Me, Page, ProfileUpdate, StatusChange, SuggestionDetail,
-                                SuggestionSummary)
+from app.schemas.common import (JoiningCodeOut, ListParams, Me, Page, ProfileUpdate, StatusChange,
+                                SuggestionDetail, SuggestionSummary, TeamRef)
 from app.schemas.views import LeadDashboard, LeadProject, MemberOut
-from app.services import mappers, suggestions as svc, views
+from app.services import auth as svc_auth, mappers, suggestions as svc, views
 
 router = APIRouter(prefix="/team-lead", tags=["team-lead"], dependencies=[Depends(require_team_lead)])
+
+
+@router.post("/joining-code", response_model=JoiningCodeOut)
+def generate_joining_code(p: Principal = Depends(require_team_lead), db: Session = Depends(get_db)):
+    code, team = svc_auth.generate_joining_code(db, p)
+    return JoiningCodeOut(code=code, team=TeamRef(id=team.id, code=team.code, name=team.name,
+                                                   description=team.description))
+
+
+@router.post("/joining-code/revoke", status_code=204)
+def revoke_joining_code(p: Principal = Depends(require_team_lead), db: Session = Depends(get_db)):
+    svc_auth.revoke_joining_code(db, p)
 
 
 @router.get("/dashboard", response_model=LeadDashboard)

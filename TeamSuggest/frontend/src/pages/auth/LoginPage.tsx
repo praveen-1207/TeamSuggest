@@ -1,17 +1,12 @@
 import { Eye, EyeOff, Lock, Mail } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { Alert, LoadingBlock } from '../../components/common/Feedback';
+import { Dialog } from '../../components/common/Dialog';
 import { homePathFor, useAuth } from '../../context/AuthContext';
-import { errorMessage } from '../../services/api';
+import { errorMessage, setAccessToken } from '../../services/api';
+import { authApi } from '../../services/endpoints';
 import type { Role } from '../../types/api';
-
-// Local-development convenience only; hidden unless VITE_SHOW_DEMO_CREDENTIALS=true (see .env.example).
-const SHOW_DEMO = import.meta.env.VITE_SHOW_DEMO_CREDENTIALS === 'true';
-const DEMO = [
-  { id: 'fill-employee', role: 'ROLE 01 // EMPLOYEE (MAYA LIN)', email: 'employee@teamsuggest.demo', password: 'demo1234' },
-  { id: 'fill-lead', role: 'ROLE 02 // TEAM LEAD (ELENA ROSTOVA)', email: 'lead@teamsuggest.demo', password: 'lead1234' },
-];
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /** Only follow a `from` redirect if it belongs to the signed-in role's area. */
@@ -21,7 +16,7 @@ function safeTarget(from: unknown, role: Role): string {
 }
 
 export default function LoginPage() {
-  const { status, user, login } = useAuth();
+  const { status, user, login, setUser } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [email, setEmail] = useState('');
@@ -30,6 +25,25 @@ export default function LoginPage() {
   const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
   const [serverError, setServerError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [registerOpen, setRegisterOpen] = useState(false);
+  const [registerRole, setRegisterRole] = useState<Role | null>(null);
+  const [regEmail, setRegEmail] = useState('');
+  const [regPassword, setRegPassword] = useState('');
+  const [regPassword2, setRegPassword2] = useState('');
+  const [joiningCode, setJoiningCode] = useState('');
+  const [joiningCodeResult, setJoiningCodeResult] = useState('');
+  const [employeePending, setEmployeePending] = useState(false);
+  const [regError, setRegError] = useState('');
+  const [regBusy, setRegBusy] = useState(false);
+
+  useEffect(() => {
+    const code = new URLSearchParams(location.search).get('join');
+    if (code) {
+      setRegisterOpen(true);
+      setRegisterRole('EMPLOYEE');
+      setJoiningCode(code.toUpperCase());
+    }
+  }, [location.search]);
 
   if (status === 'loading') return <div className="p-8"><LoadingBlock label="RESTORING SESSION" /></div>;
   if (user) return <Navigate to={homePathFor(user.role)} replace />;
@@ -50,6 +64,54 @@ export default function LoginPage() {
     } catch (err) {
       setServerError(errorMessage(err, 'Sign-in failed. Please try again.'));
       setBusy(false);
+    }
+  }
+
+  function closeRegistration() {
+    setRegisterOpen(false);
+    setRegisterRole(null);
+    setEmployeePending(false);
+    setJoiningCode('');
+    setJoiningCodeResult('');
+    setRegError('');
+  }
+
+  async function submitRegistration() {
+    setRegError('');
+    if (!EMAIL_RE.test(regEmail.trim())) { setRegError('Enter a valid email address.'); return; }
+    if (regPassword.length < 12) { setRegError('Password must be at least 12 characters.'); return; }
+    if (regPassword !== regPassword2) { setRegError('Passwords do not match.'); return; }
+    setRegBusy(true);
+    try {
+      const body = { email: regEmail.trim(), password: regPassword, re_enter_password: regPassword2 };
+      if (registerRole === 'TEAM_LEAD') {
+        const result = await authApi.registerLead(body);
+        setJoiningCodeResult(result.joining_code.code);
+        setAccessToken(result.access_token);
+        setUser(result.user);
+      } else {
+        await authApi.registerEmployeePending(body);
+        setEmployeePending(true);
+      }
+    } catch (err) {
+      setRegError(errorMessage(err, 'Registration failed. Please try again.'));
+    } finally {
+      setRegBusy(false);
+    }
+  }
+
+  async function submitJoiningCode() {
+    setRegError('');
+    if (!joiningCode.trim()) { setRegError('Enter your team joining code.'); return; }
+    setRegBusy(true);
+    try {
+      await authApi.registerEmployee({ email: regEmail.trim(), joining_code: joiningCode.trim() });
+      const me = await login(regEmail.trim(), regPassword);
+      navigate(homePathFor(me.role), { replace: true });
+    } catch (err) {
+      setRegError(errorMessage(err, 'Joining failed. Please check the code and try again.'));
+    } finally {
+      setRegBusy(false);
     }
   }
 
@@ -77,26 +139,6 @@ export default function LoginPage() {
             <p className="font-body text-body-md text-on-surface-variant max-w-prose text-pretty">
               Project-scoped suggestion and approval cue sheet for InnovateTech engineering teams. Employees propose improvements on assigned projects; Team Leads inspect, remark, and commit status changes.
             </p>
-            {SHOW_DEMO && (
-              <div className="border border-rule-gray bg-surface-container-lowest rounded-lg overflow-hidden">
-                <div className="px-4 py-2.5 border-b border-rule-gray bg-surface-container-low flex items-center justify-between">
-                  <span className="font-label text-label-sm text-ink uppercase">DEMO CREDENTIALS</span>
-                  <span className="font-label text-label-sm text-olive-ink uppercase">TAP TO FILL</span>
-                </div>
-                <div className="divide-y divide-rule-gray">
-                  {DEMO.map((d) => (
-                    <button key={d.id} type="button" id={d.id} onClick={() => { setEmail(d.email); setPassword(d.password); setErrors({}); setServerError(''); }}
-                      className="w-full text-left px-4 py-3.5 hover:bg-surface-container-low transition-colors duration-state-change flex items-center justify-between gap-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ink">
-                      <div className="flex flex-col gap-0.5">
-                        <span className="font-label text-label-md text-ink uppercase">{d.role}</span>
-                        <span className="font-body text-body-sm text-on-surface-variant tabular-nums">{d.email} · Pass: {d.password}</span>
-                      </div>
-                      <span className="font-label text-label-sm text-mineral-blue uppercase shrink-0">USE →</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
           </div>
           <div className="pt-8 border-t border-rule-gray mt-8 flex items-center justify-between gap-4">
             <span className="font-label text-label-sm text-on-surface-variant uppercase">CALIBRATION // FASTAPI + NEON</span>
@@ -147,6 +189,11 @@ export default function LoginPage() {
               </button>
             </form>
 
+            <button type="button" onClick={() => { setRegisterOpen(true); setRegisterRole(null); setRegError(''); }}
+              className="w-full border border-rule-gray text-ink px-5 py-3 rounded-md font-label text-label-md uppercase hover:border-ink">
+              Create an account
+            </button>
+
             <footer className="border-t border-rule-gray pt-4 flex items-center justify-between text-on-surface-variant">
               <span className="font-label text-label-sm uppercase">JWT SESSION</span>
               <span className="font-label text-label-sm uppercase">ROLE-BASED ACCESS</span>
@@ -154,6 +201,86 @@ export default function LoginPage() {
           </div>
         </section>
       </main>
+      <Dialog open={registerOpen} onClose={closeRegistration} title={
+        joiningCodeResult ? 'Team joining code' : employeePending ? 'Enter team joining code' : registerRole ? 'Create account' : 'Create an account'
+      } eyebrow="REGISTRATION">
+        {!registerRole && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <button type="button" onClick={() => setRegisterRole('TEAM_LEAD')}
+              className="border border-ink p-5 rounded-md text-left hover:bg-surface-container-low">
+              <span className="font-label text-label-md uppercase block mb-2">Create Team Lead Account</span>
+              <span className="font-body text-body-sm text-on-surface-variant">Create a team and receive a joining code.</span>
+            </button>
+            <button type="button" onClick={() => setRegisterRole('EMPLOYEE')}
+              className="border border-rule-gray p-5 rounded-md text-left hover:border-ink">
+              <span className="font-label text-label-md uppercase block mb-2">Create Employee Account</span>
+              <span className="font-body text-body-sm text-on-surface-variant">Join the team of a Team Lead.</span>
+            </button>
+          </div>
+        )}
+
+        {registerRole && !employeePending && !joiningCodeResult && (
+          <div className="flex flex-col gap-4">
+            {regError && <Alert tone="error">{regError}</Alert>}
+            <label className="flex flex-col gap-1.5">
+              <span className="font-label text-label-md uppercase">Email Address</span>
+              <input type="email" value={regEmail} onChange={(e) => setRegEmail(e.target.value)}
+                className={inputCls} placeholder="you@company.com" autoComplete="email" />
+            </label>
+            <label className="flex flex-col gap-1.5">
+              <span className="font-label text-label-md uppercase">New Password</span>
+              <input type="password" value={regPassword} onChange={(e) => setRegPassword(e.target.value)}
+                className={inputCls} placeholder="At least 12 characters" autoComplete="new-password" />
+            </label>
+            <label className="flex flex-col gap-1.5">
+              <span className="font-label text-label-md uppercase">Re-enter New Password</span>
+              <input type="password" value={regPassword2} onChange={(e) => setRegPassword2(e.target.value)}
+                className={inputCls} autoComplete="new-password" />
+            </label>
+            <button type="button" disabled={regBusy} onClick={submitRegistration}
+              className="bg-mineral-blue text-on-mineral-blue border border-mineral-blue px-5 py-3 rounded-md font-label text-label-md uppercase disabled:opacity-60">
+              {regBusy ? 'Creating account…' : 'Continue'}
+            </button>
+          </div>
+        )}
+
+        {employeePending && (
+          <div className="flex flex-col gap-4">
+            {regError && <Alert tone="error">{regError}</Alert>}
+            <label className="flex flex-col gap-1.5">
+              <span className="font-label text-label-md uppercase">Team Joining Code</span>
+              <input value={joiningCode} onChange={(e) => setJoiningCode(e.target.value.toUpperCase())}
+                className={`${inputCls} font-mono tracking-wider`} placeholder="TS-..." />
+            </label>
+            <button type="button" disabled={regBusy} onClick={submitJoiningCode}
+              className="bg-mineral-blue text-on-mineral-blue border border-mineral-blue px-5 py-3 rounded-md font-label text-label-md uppercase disabled:opacity-60">
+              {regBusy ? 'Joining team…' : 'Join Team'}
+            </button>
+          </div>
+        )}
+
+        {joiningCodeResult && (
+          <div className="flex flex-col gap-4">
+            <span className="font-label text-label-sm text-on-surface-variant uppercase">Share this code with employees</span>
+            <div className="border border-ink p-4 rounded-md font-mono text-xl text-center tracking-wider">{joiningCodeResult}</div>
+            <div className="grid grid-cols-2 gap-3">
+              <button type="button" onClick={() => navigator.clipboard?.writeText(joiningCodeResult)}
+                className="border border-ink px-4 py-2.5 rounded-md font-label text-label-md uppercase">Copy Code</button>
+              <button type="button" onClick={() => navigator.share?.({
+                title: 'TeamSuggest joining code',
+                text: `${window.location.origin}/login?join=${encodeURIComponent(joiningCodeResult)}`
+              })}
+                className="border border-ink px-4 py-2.5 rounded-md font-label text-label-md uppercase">Share Link</button>
+            </div>
+            <button type="button" onClick={async () => {
+              try {
+                const me = await login(regEmail.trim(), regPassword);
+                navigate(homePathFor(me.role), { replace: true });
+              } catch (err) { setRegError(errorMessage(err, 'Unable to open workspace.')); }
+            }} className="bg-mineral-blue text-on-mineral-blue px-5 py-3 rounded-md font-label text-label-md uppercase">Continue to Workspace</button>
+          </div>
+        )}
+      </Dialog>
     </div>
   );
 }

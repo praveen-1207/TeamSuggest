@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 from typing import Annotated, Generic, TypeVar
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints
 
 from app.models.enums import Role, SuggestionStatus
 
@@ -125,3 +125,23 @@ class ListParams(ApiModel):
     q: Annotated[str, StringConstraints(max_length=100)] | None = None
     status: SuggestionStatus | None = None
     project_id: uuid.UUID | None = None
+
+
+class RegisterCredentials(ApiModel):
+    email: EmailStr
+    password: str = Field(min_length=12, max_length=128)
+    re_enter_password: str = Field(min_length=12, max_length=128)
+
+
+class EmployeeJoin(ApiModel):
+    email: EmailStr
+    joining_code: Annotated[str, StringConstraints(min_length=8, max_length=64)]
+
+
+class JoiningCodeOut(ApiModel):
+    code: str
+    team: TeamRef
+
+
+class PendingRegistrationOut(ApiModel):
+    email: str

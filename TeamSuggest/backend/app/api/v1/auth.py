@@ -11,7 +11,8 @@ from app.core.config import get_settings
 from app.core.errors import AppError, error_body
 from app.core.principal import Principal
 from app.db.session import get_db
-from app.schemas.common import Me
+from app.schemas.common import (JoiningCodeOut, Me, PendingRegistrationOut, RegisterCredentials,
+                                EmployeeJoin, TeamRef)
 from app.services import auth as auth_service
 from app.services import mappers
 
@@ -31,6 +32,10 @@ class TokenOut(BaseModel):
     user: Me
 
 
+class LeadRegistrationOut(TokenOut):
+    joining_code: JoiningCodeOut
+
+
 def _set_cookie(resp: Response, raw: str) -> None:
     s = get_settings()
     resp.set_cookie(s.refresh_cookie_name, raw, max_age=s.refresh_token_days * 86400, httponly=True,
@@ -42,6 +47,35 @@ def _clear_cookie(resp: Response) -> None:
     s = get_settings()
     resp.delete_cookie(s.refresh_cookie_name, path="/api/v1/auth", secure=s.cookie_secure_effective,
                        httponly=True, samesite=s.cookie_samesite_effective)
+
+
+@router.post("/register/team-lead", response_model=LeadRegistrationOut)
+def register_team_lead(body: RegisterCredentials, response: Response, db: Session = Depends(get_db)):
+    principal, access, ttl, raw, joining_code = auth_service.register_team_lead(
+        db, str(body.email), body.password, body.re_enter_password
+    )
+    _set_cookie(response, raw)
+    team = TeamRef(id=principal.team_id, code=principal.team_code, name=principal.team_name,
+                   description=principal.team_description)
+    return LeadRegistrationOut(access_token=access, expires_in=ttl, user=mappers.me(principal),
+                               joining_code=JoiningCodeOut(code=joining_code, team=team))
+
+
+@router.post("/register/employee/pending", response_model=PendingRegistrationOut)
+def start_employee_registration(body: RegisterCredentials, db: Session = Depends(get_db)):
+    email = auth_service.start_employee_registration(
+        db, str(body.email), body.password, body.re_enter_password
+    )
+    return PendingRegistrationOut(email=email)
+
+
+@router.post("/register/employee", response_model=TokenOut)
+def complete_employee_registration(body: EmployeeJoin, response: Response, db: Session = Depends(get_db)):
+    principal, access, ttl, raw = auth_service.complete_employee_registration(
+        db, str(body.email), body.joining_code
+    )
+    _set_cookie(response, raw)
+    return TokenOut(access_token=access, expires_in=ttl, user=mappers.me(principal))
 
 
 @router.post("/login", response_model=TokenOut)
