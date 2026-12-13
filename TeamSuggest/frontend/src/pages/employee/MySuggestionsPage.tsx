@@ -33,35 +33,35 @@ export default function MySuggestionsPage() {
 
   return (
     <>
-      <TopBar index="02 // MY SUGGESTIONS" title="SUBMISSION LOG & REMARKS"
+      <TopBar index="Suggestions" title="Your ideas"
         action={<ButtonLink to="/employee/submit"><Plus size={20} aria-hidden="true" />Submit Suggestion</ButtonLink>} />
       <PageMain>
         <div className="flex flex-col gap-1">
-          <h1 className="font-headline text-headline-lg text-ink">My Suggestions</h1>
-          <p className="font-body text-body-md text-on-surface-variant">Inspect your submitted improvement requests and read Team Lead review remarks.</p>
+          <h1 className="font-headline text-headline-lg text-ink">Your suggestions</h1>
+          <p className="font-body text-body-md text-on-surface-variant">See the ideas you’ve shared and read feedback from your team lead.</p>
         </div>
 
-        <section aria-label="Filters" className="border border-rule-gray bg-surface-container-lowest rounded-lg p-4 grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
+        <section aria-label="Filters" className="surface-card p-4 grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
           <label className="md:col-span-5 flex flex-col gap-1.5">
-            <span className="font-label text-label-sm text-ink uppercase">Search</span>
+            <span className="font-body text-body-sm font-bold text-ink">Search</span>
             <div className="relative flex items-center">
               <Search size={20} className="text-on-surface-variant absolute left-3 pointer-events-none" aria-hidden="true" />
-              <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search title or ID..." maxLength={100}
+              <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by title or suggestion number..." maxLength={100}
                 className={`${controlClass} pl-10 pr-3 py-2`} />
             </div>
           </label>
           <label className="md:col-span-3 flex flex-col gap-1.5">
-            <span className="font-label text-label-sm text-ink uppercase">Status</span>
+            <span className="font-body text-body-sm font-bold text-ink">Status</span>
             <select value={status} onChange={(e) => setStatus(e.target.value as SuggestionStatus | '')} className={`${controlClass} py-2`}>
               <option value="">All Statuses</option>
               <option value="PENDING">Pending</option>
               <option value="UNDER_REVIEW">Under Review</option>
               <option value="APPROVED">Approved</option>
-              <option value="REJECTED">Rejected</option>
+              <option value="REJECTED">Declined</option>
             </select>
           </label>
           <label className="md:col-span-4 flex flex-col gap-1.5">
-            <span className="font-label text-label-sm text-ink uppercase">Assigned Project</span>
+            <span className="font-body text-body-sm font-bold text-ink">Project</span>
             <select value={projectId} onChange={(e) => setProjectId(e.target.value)} className={`${controlClass} py-2`}>
               <option value="">All Assigned Projects</option>
               {projects.data?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -85,7 +85,7 @@ export default function MySuggestionsPage() {
                   <TdMono>{fmtDate(s.created_at)}</TdMono><Td><StatusBadge status={s.status} /></Td>
                   <Td>
                     <button type="button" onClick={() => setOpenId(s.id)} aria-label={`View details for ${s.ref}`}
-                      className="px-3 py-1.5 border border-ink rounded-md font-label text-label-sm uppercase hover:bg-ink hover:text-chalk transition-colors duration-state-change whitespace-nowrap">
+                      className="px-3 py-1.5 border border-rule-gray rounded-lg font-body text-body-sm font-semibold hover:bg-surface-container-low transition-colors duration-state-change whitespace-nowrap">
                       View Details
                     </button>
                   </Td>

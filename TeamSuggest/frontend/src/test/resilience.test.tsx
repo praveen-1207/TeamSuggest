@@ -121,7 +121,7 @@ describe('ServerStatusBanner', () => {
     script(['net', 'ok']);
     const p = api.get('/employee/projects');
     await flush(100);
-    expect(screen.getByRole('status')).toHaveTextContent(/waking up/i);
+    expect(screen.getByRole('status')).toHaveTextContent(/taking a little longer/i);
     await flush(2_000); await p;
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });

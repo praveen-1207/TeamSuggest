@@ -8,7 +8,6 @@ import { useAuth } from '../../context/AuthContext';
 import { useGenerateLeadJoiningCode, useLeadJoiningCode, useLeadProjects, useRevokeLeadJoiningCode } from '../../hooks/queries';
 import { errorMessage } from '../../services/api';
 import { leadApi } from '../../services/endpoints';
-import { pad2 } from '../../utils/format';
 
 type ConfirmAction = 'regenerate' | 'revoke' | null;
 
@@ -73,46 +72,46 @@ export default function LeadProfilePage() {
   const codeBusy = generateCode.isPending || revokeCode.isPending;
   return (
     <>
-      <TopBar index="04 // SETTINGS" title="TEAM LEAD SETTINGS" />
-      <main className="flex-1 p-6 md:p-8 max-w-3xl w-full flex flex-col gap-6">
-        <section className="border border-ink bg-surface-container-lowest rounded-lg p-6 flex flex-col gap-5">
+      <TopBar index="Settings" title="Your team and profile" />
+      <main className="page-content flex-1 max-w-3xl w-full">
+        <section className="surface-card p-6 flex flex-col gap-5">
           <header className="border-b border-rule-gray pb-3 flex items-start justify-between gap-4">
             <div>
-              <span className="font-label text-label-sm text-olive-ink uppercase">TEAM SETTINGS</span>
+              <span className="font-body text-body-sm text-on-surface-variant">Invite employees to your team</span>
               <h2 className="font-headline text-headline-md text-ink">Team Joining Code</h2>
             </div>
             {joiningCode.data && (
-              <span className={`font-label text-label-sm uppercase ${joiningCode.data.is_active ? 'text-olive-ink' : 'text-secondary'}`}>
-                {joiningCode.data.is_active ? 'ACTIVE' : 'INACTIVE'}
+              <span className={`rounded-full px-3 py-1 font-body text-body-sm font-semibold ${joiningCode.data.is_active ? 'bg-success-container text-on-success-container' : 'bg-surface-container text-on-surface-variant'}`}>
+                {joiningCode.data.is_active ? 'Active' : 'Revoked'}
               </span>
             )}
           </header>
 
           {notice && <Alert tone="success">{notice}</Alert>}
           {actionError && <Alert tone="error">{actionError}</Alert>}
-          {joiningCode.isLoading && <LoadingBlock label="LOADING JOINING CODE" />}
+          {joiningCode.isLoading && <LoadingBlock label="Loading team code" />}
           {joiningCode.isError && <ErrorState message={errorMessage(joiningCode.error)} onRetry={() => joiningCode.refetch()} />}
 
           {joiningCode.data && (
             <>
               {joiningCode.data.code ? (
-                <div className="border border-ink rounded-md p-4 text-center font-label text-headline-md tracking-widest break-all">
+                <div className="border border-rule-gray bg-surface-container-low rounded-lg p-4 text-center font-mono text-headline-md tracking-widest break-all">
                   {joiningCode.data.code}
                 </div>
               ) : (
                 <Alert tone="info">
-                  {joiningCode.data.is_active
-                    ? 'This code predates secure code recovery and cannot be displayed. Regenerate it to create a new shareable code.'
-                    : 'No active joining code. Generate one to invite employees.'}
+                {joiningCode.data.is_active
+                  ? 'This existing code can’t be shown again. Generate a new code to invite employees.'
+                  : 'There’s no active joining code. Generate one when you’re ready to invite employees.'}
                 </Alert>
               )}
               <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-body-sm">
                 <div>
-                  <dt className="font-label text-label-sm text-on-surface-variant uppercase">Created</dt>
+                <dt className="font-body text-body-sm text-on-surface-variant">Created</dt>
                   <dd className="text-ink">{joiningCode.data.created_at ? new Date(joiningCode.data.created_at).toLocaleString() : '—'}</dd>
                 </div>
                 <div>
-                  <dt className="font-label text-label-sm text-on-surface-variant uppercase">Expires</dt>
+                  <dt className="font-body text-body-sm text-on-surface-variant">Expires</dt>
                   <dd className="text-ink">{joiningCode.data.expires_at ? new Date(joiningCode.data.expires_at).toLocaleString() : 'Never'}</dd>
                 </div>
               </dl>
@@ -137,12 +136,11 @@ export default function LeadProfilePage() {
         {projects.isError && <ErrorState message={errorMessage(projects.error)} onRetry={() => projects.refetch()} />}
         {projects.isLoading ? <LoadingBlock /> : (
           <ProfileView
-            me={user} tone="lead" noteLabel="Review Cadence Note" notePlaceholder="e.g. Daily triage at 10:00"
+            me={user} tone="lead" noteLabel="Team updates" notePlaceholder="What should your team know?"
             rows={[
-              { label: 'Lead ID', value: user.employee_code, mono: true },
-              { label: 'Team', value: `${user.team.name} (InnovateTech)` },
-              { label: 'Role', value: 'Team Lead (Suggestion Approver)' },
-              { label: 'Project Scope', value: projects.data ? `${pad2(projects.data.length)} (${projects.data.map((p) => p.name).join(', ')})` : '—', mono: true, accent: true },
+              { label: 'Team', value: user.team.name },
+              { label: 'Role', value: 'Team lead' },
+              { label: 'Team projects', value: projects.data ? `${projects.data.length} (${projects.data.map((p) => p.name).join(', ') || 'none'})` : '—', accent: true },
             ]}
             onSave={(v) => leadApi.updateProfile(v)} onSaved={setUser}
           />
@@ -152,7 +150,7 @@ export default function LeadProfilePage() {
         open={confirmAction !== null}
         onClose={() => setConfirmAction(null)}
         title={confirmAction === 'regenerate' ? 'Regenerate team code?' : 'Revoke team code?'}
-        eyebrow="CONFIRM ACTION"
+        eyebrow="Please confirm"
         footer={
           <>
             <Button variant="outline" onClick={() => setConfirmAction(null)}>Cancel</Button>

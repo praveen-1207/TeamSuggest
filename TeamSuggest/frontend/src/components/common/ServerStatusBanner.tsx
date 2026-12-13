@@ -21,9 +21,9 @@ export function ServerStatusBanner() {
     <div role="status" aria-live="polite"
       className={`fixed inset-x-0 top-0 z-50 flex items-center justify-center gap-2 border-b px-4 py-2 ${offline ? 'border-warning bg-warning-container text-on-warning-container' : 'border-info bg-info-container text-on-info-container'}`}>
       <span className={`w-2 h-2 inline-block animate-pulse ${offline ? 'bg-warning' : 'bg-info'}`} aria-hidden="true" />
-      <span className="font-label text-label-sm uppercase">
-        {offline ? 'You appear to be offline — reconnecting automatically when your connection returns…'
-          : 'Server is waking up from idle — this can take up to a minute…'}
+      <span className="font-body text-body-sm">
+        {offline ? 'You’re offline. We’ll reconnect when your internet returns.'
+          : 'This is taking a little longer than usual. We’re retrying automatically…'}
       </span>
     </div>
   );

@@ -75,7 +75,7 @@ describe('Login form', () => {
     await u.type(await screen.findByLabelText(/email address/i), 'lead@teamsuggest.demo');
     await u.type(screen.getByLabelText(/^password/i), 'lead1234');
     await u.click(screen.getByRole('button', { name: /enter workspace/i }));
-    expect(await screen.findByText(/total team members/i)).toBeInTheDocument();
+    expect(await screen.findByText(/team members/i)).toBeInTheDocument();
   });
 
   it('keeps the registration success popup open until the lead continues', async () => {
@@ -100,9 +100,9 @@ describe('Login form', () => {
 
     expect(await screen.findByText('Team created successfully.')).toBeInTheDocument();
     expect(screen.getByText(code)).toBeInTheDocument();
-    expect(screen.queryByText(/total team members/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/team members/i)).not.toBeInTheDocument();
     await u.click(screen.getByRole('button', { name: /continue to dashboard/i }));
-    expect(await screen.findByText(/total team members/i)).toBeInTheDocument();
+    expect(await screen.findByText(/team members/i)).toBeInTheDocument();
     expect(net.registerLead).toHaveBeenCalledWith({
       email: 'new.lead@example.com',
       password: 'SecurePassword123!',
@@ -144,23 +144,23 @@ describe('Protected routes and role-based navigation', () => {
   it('keeps a team lead out of employee pages', async () => {
     asUser(lead);
     renderApp('/employee/submit');
-    expect(await screen.findByText(/total team members/i)).toBeInTheDocument();
+    expect(await screen.findByText(/team members/i)).toBeInTheDocument();
   });
 
   it('shows employee-only navigation to employees', async () => {
     asUser(employee);
     renderApp('/employee');
     const nav = await screen.findByRole('navigation', { name: /employee navigation/i });
-    for (const label of ['Home', 'My Suggestions', 'Profile', 'Logout']) expect(within(nav).getByText(label)).toBeInTheDocument();
+    for (const label of ['Home', 'My suggestions', 'Profile', 'Sign out']) expect(within(nav).getByText(label)).toBeInTheDocument();
     expect(within(nav).queryByText(/team overview|project access|suggestion review/i)).not.toBeInTheDocument();
-    await waitFor(() => expect(within(nav).getByText('03')).toBeInTheDocument());   // submitted-count badge from API
+    await waitFor(() => expect(within(nav).getByText('3')).toBeInTheDocument());
   });
 
   it('shows lead-only navigation to team leads', async () => {
     asUser(lead);
     renderApp('/lead');
     const nav = await screen.findByRole('navigation', { name: /team lead navigation/i });
-    for (const label of ['Dashboard', 'Team Overview', 'Project Access', 'Suggestion Review', 'Settings', 'Logout']) expect(within(nav).getByText(label)).toBeInTheDocument();
+    for (const label of ['Overview', 'Team', 'Projects', 'Reviews', 'Settings', 'Sign out']) expect(within(nav).getByText(label)).toBeInTheDocument();
     expect(within(nav).queryByText(/my suggestions/i)).not.toBeInTheDocument();
   });
 
@@ -169,7 +169,7 @@ describe('Protected routes and role-based navigation', () => {
     net.logout.mockResolvedValue(undefined);
     const u = userEvent.setup();
     renderApp('/employee');
-    await u.click(await screen.findByRole('button', { name: /logout/i }));
+    await u.click(await screen.findByRole('button', { name: /sign out/i }));
     expect(await screen.findByRole('heading', { name: /sign in to workspace/i })).toBeInTheDocument();
     expect(net.logout).toHaveBeenCalled();
   });
@@ -177,6 +177,6 @@ describe('Protected routes and role-based navigation', () => {
   it('shows the 404 page for unknown routes', async () => {
     asUser(employee);
     renderApp('/nope/nothing');
-    expect(await screen.findByText(/isn’t in the index/i)).toBeInTheDocument();
+    expect(await screen.findByText(/we couldn’t find that page/i)).toBeInTheDocument();
   });
 });

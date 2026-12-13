@@ -22,8 +22,8 @@ describe('Employee project visibility', () => {
     expect(await screen.findByRole('heading', { name: 'E-Commerce Application' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Chat Platform' })).toBeInTheDocument();
     expect(screen.queryByText('Customer Dashboard')).not.toBeInTheDocument();
-    expect(screen.getByText('2 SUGGESTIONS')).toBeInTheDocument();
-    expect(screen.getByText('1 SUGGESTION')).toBeInTheDocument();         // singular form
+    expect(screen.getByText('2 suggestions')).toBeInTheDocument();
+    expect(screen.getByText('1 suggestion')).toBeInTheDocument();
   });
 
   it('submit form only offers assigned projects and ignores a ?project= it is not assigned to', async () => {
@@ -82,7 +82,7 @@ describe('Suggestion form', () => {
     renderApp('/employee/submit');
     await fill(u);
     await u.click(screen.getByRole('button', { name: /^submit suggestion$/i }));
-    expect(await screen.findByText(/logged with pending status/i)).toBeInTheDocument();
+    expect(await screen.findByText(/suggestion submitted/i)).toBeInTheDocument();
     expect(net.emp.create).toHaveBeenCalledWith({
       project_id: 'p-PRJ-01', category: 'Performance', title: 'Lazy-load product images',
       description: 'Defer offscreen catalogue images with native lazy loading.', expected_improvement: 'Lower initial page weight.', reason: 'LCP regressed last sprint.',
@@ -108,7 +108,7 @@ describe('My Suggestions: status display, filters, loading and error states', ()
     ]));
     renderApp('/employee/suggestions');
     const table = await screen.findByRole('table', { name: /my suggestions/i });
-    for (const label of ['REJECTED', 'APPROVED', 'UNDER REVIEW', 'PENDING']) expect(within(table).getByText(label)).toBeInTheDocument();
+    for (const label of ['Declined', 'Approved', 'In review', 'Pending']) expect(within(table).getByText(label)).toBeInTheDocument();
     expect(within(table).getAllByText('2026-12-08', { selector: 'td' })).toHaveLength(4);
   });
 
@@ -117,8 +117,8 @@ describe('My Suggestions: status display, filters, loading and error states', ()
     net.emp.suggestions.mockImplementation(() => (++calls === 1 ? Promise.reject(new Error('boom')) : Promise.resolve(page([summary()]))));
     const u = userEvent.setup();
     renderApp('/employee/suggestions');
-    expect(await screen.findByText(/^LOADING…$/)).toBeInTheDocument();
-    expect(await screen.findByRole('alert')).toHaveTextContent(/request failed/i);
+    expect(await screen.findByText(/^Loading…$/)).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent(/could not complete that request/i);
     await u.click(screen.getByRole('button', { name: /retry/i }));
     expect(await screen.findByText('SUG-104')).toBeInTheDocument();
   });

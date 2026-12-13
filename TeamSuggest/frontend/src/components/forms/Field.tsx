@@ -1,14 +1,14 @@
 import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from 'react';
 
 export const controlClass =
-  'w-full bg-chalk text-ink border border-rule-gray px-3 py-2.5 rounded-md font-body text-body-md focus:border-ink focus:ring-0 disabled:opacity-60';
+  'w-full bg-white text-ink border border-rule-gray px-3 py-2.5 rounded-lg font-body text-body-md placeholder:text-muted-olive focus:border-primary focus:ring-2 focus:ring-primary/15 disabled:opacity-60';
 
 interface ShellProps { label: string; error?: string; counter?: string; children: ReactNode; className?: string }
 export function Field({ label, error, counter, children, className = '' }: ShellProps) {
   return (
     <label className={`flex flex-col gap-1.5 ${className}`}>
       <div className="flex items-center justify-between">
-        <span className="font-label text-label-md text-ink uppercase">{label}</span>
+        <span className="font-body text-body-sm font-bold text-ink">{label}</span>
         {counter && <span className="font-label text-label-sm text-on-surface-variant tabular-nums">{counter}</span>}
       </div>
       {children}

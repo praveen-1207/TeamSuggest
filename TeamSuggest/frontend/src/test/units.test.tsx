@@ -6,7 +6,7 @@ import { errorCode, errorMessage, fieldErrors } from '../services/api';
 import { fmtDate, initials, pad2, plural } from '../utils/format';
 
 describe('StatusBadge', () => {
-  it.each([['PENDING', 'PENDING'], ['UNDER_REVIEW', 'UNDER REVIEW'], ['APPROVED', 'APPROVED'], ['REJECTED', 'REJECTED']] as const)(
+  it.each([['PENDING', 'Pending'], ['UNDER_REVIEW', 'In review'], ['APPROVED', 'Approved'], ['REJECTED', 'Declined']] as const)(
     'renders %s as "%s"', (status, label) => {
       render(<StatusBadge status={status} />);
       expect(screen.getByText(label)).toBeInTheDocument();

@@ -73,19 +73,19 @@ export default function SubmitSuggestionPage() {
 
   return (
     <>
-      <TopBar index={<Link to="/employee" className="hover:text-ink">← BACK TO HOME</Link>} title="NEW SUGGESTION CUE" />
-      <main className="flex-1 p-6 md:p-8 max-w-3xl w-full">
+      <TopBar index={<Link to="/employee" className="hover:text-ink">Home</Link>} title="New suggestion" />
+      <main className="page-content flex-1 max-w-3xl w-full">
         <div className="mb-6">
           <h1 className="font-headline text-headline-lg text-ink">Submit Suggestion</h1>
-          <p className="font-body text-body-md text-on-surface-variant">Only projects assigned to you are available. Submitted suggestions enter the Team Lead queue as Pending.</p>
+          <p className="font-body text-body-md text-on-surface-variant">Choose one of your assigned projects and tell your team what could be better.</p>
         </div>
-        {done && <div className="mb-6"><Alert tone="success"><span className="font-bold">Suggestion logged with Pending status. Redirecting to My Suggestions...</span></Alert></div>}
+        {done && <div className="mb-6"><Alert tone="success"><span className="font-bold">Suggestion submitted. Taking you to your suggestions…</span></Alert></div>}
         {serverError && <div className="mb-6"><Alert tone="error">{serverError}</Alert></div>}
         {(projects.isLoading || meta.isLoading) && <LoadingBlock />}
         {(projects.isError || meta.isError) && <ErrorState message={errorMessage(projects.error ?? meta.error)} onRetry={() => { projects.refetch(); meta.refetch(); }} />}
-        {ready && projects.data!.length === 0 && <Alert tone="info">You have no assigned projects, so there is nothing to submit a suggestion for yet.</Alert>}
+        {ready && projects.data!.length === 0 && <Alert tone="info">You don’t have any assigned projects yet. Ask your team lead to add you to one before submitting a suggestion.</Alert>}
         {ready && projects.data!.length > 0 && (
-          <form onSubmit={onSubmit} noValidate className="border border-ink bg-surface-container-lowest rounded-lg p-6 md:p-8 flex flex-col gap-5">
+          <form onSubmit={onSubmit} noValidate className="surface-card p-6 md:p-8 flex flex-col gap-5">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
               <SelectField label="Assigned Project *" value={values.project_id} onChange={set('project_id')} error={errors.project_id}>
                 <option value="">Select assigned project</option>
@@ -99,15 +99,15 @@ export default function SubmitSuggestionPage() {
             <TextField label="Suggestion Title *" counter={counter('title')} maxLength={LIMITS.title[1]} value={values.title} onChange={set('title')}
               placeholder="Concise summary of the proposed improvement" error={errors.title} />
             <TextAreaField label="Detailed Description *" counter={counter('description')} rows={4} maxLength={LIMITS.description[1]} value={values.description}
-              onChange={set('description')} placeholder="Describe the technical or interface change in detail..." error={errors.description} />
-            <TextAreaField label="Expected Improvement *" counter={counter('expected_improvement')} rows={2} maxLength={LIMITS.expected_improvement[1]}
-              value={values.expected_improvement} onChange={set('expected_improvement')} placeholder="What measurable or experiential improvement will this deliver?" error={errors.expected_improvement} />
+              onChange={set('description')} placeholder="Describe what should change and who it would help." error={errors.description} />
+            <TextAreaField label="Expected improvement *" counter={counter('expected_improvement')} rows={2} maxLength={LIMITS.expected_improvement[1]}
+              value={values.expected_improvement} onChange={set('expected_improvement')} placeholder="What would be easier or better if this idea is put into action?" error={errors.expected_improvement} />
             <TextAreaField label="Reason for Suggestion *" counter={counter('reason')} rows={2} maxLength={LIMITS.reason[1]} value={values.reason}
               onChange={set('reason')} placeholder="Why is this needed now?" error={errors.reason} />
             <div className="border-t border-rule-gray pt-5 flex flex-wrap items-center justify-end gap-3">
-              <Link to="/employee" className="px-5 py-2.5 bg-surface-container-lowest text-ink border border-ink rounded-md font-label text-label-lg uppercase hover:bg-surface-container transition-colors duration-state-change">Cancel</Link>
+              <Link to="/employee" className="px-5 py-2.5 bg-white text-ink border border-rule-gray rounded-lg font-body text-body-sm font-semibold hover:bg-surface-container-low transition-colors duration-state-change">Cancel</Link>
               <button type="submit" disabled={create.isPending || done}
-                className="px-5 py-2.5 bg-mineral-blue text-on-mineral-blue border border-mineral-blue rounded-md font-label text-label-lg uppercase hover:bg-ink hover:border-ink transition-colors duration-state-change disabled:opacity-60">
+                className="px-5 py-2.5 bg-mineral-blue text-on-mineral-blue border border-mineral-blue rounded-lg font-body text-body-sm font-semibold hover:bg-on-primary-container hover:border-on-primary-container transition-colors duration-state-change disabled:opacity-60">
                 {create.isPending ? 'Submitting…' : 'Submit Suggestion'}
               </button>
             </div>

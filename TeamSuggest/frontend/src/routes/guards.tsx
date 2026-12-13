@@ -7,7 +7,7 @@ import type { Role } from '../types/api';
 export function RequireRole({ role }: { role: Role }) {
   const { status, user } = useAuth();
   const location = useLocation();
-  if (status === 'loading') return <div className="p-8"><LoadingBlock label="RESTORING SESSION" /></div>;
+  if (status === 'loading') return <div className="p-8"><LoadingBlock label="Checking your account" /></div>;
   if (!user) return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
   if (user.role !== role) return <Navigate to={homePathFor(user.role)} replace />;
   return <Outlet />;
@@ -15,6 +15,6 @@ export function RequireRole({ role }: { role: Role }) {
 
 export function RedirectHome() {
   const { status, user } = useAuth();
-  if (status === 'loading') return <div className="p-8"><LoadingBlock label="RESTORING SESSION" /></div>;
+  if (status === 'loading') return <div className="p-8"><LoadingBlock label="Checking your account" /></div>;
   return <Navigate to={user ? homePathFor(user.role) : '/login'} replace />;
 }

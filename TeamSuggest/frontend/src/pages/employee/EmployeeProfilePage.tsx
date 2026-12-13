@@ -5,7 +5,6 @@ import { useAuth } from '../../context/AuthContext';
 import { useEmployeeProjects } from '../../hooks/queries';
 import { employeeApi } from '../../services/endpoints';
 import { errorMessage } from '../../services/api';
-import { pad2 } from '../../utils/format';
 
 export default function EmployeeProfilePage() {
   const { user, setUser } = useAuth();
@@ -14,17 +13,16 @@ export default function EmployeeProfilePage() {
   const names = projects.data?.map((p) => p.name).join(', ');
   return (
     <>
-      <TopBar index="03 // PROFILE" title="EMPLOYEE RECORD" />
-      <main className="flex-1 p-6 md:p-8 max-w-3xl w-full flex flex-col gap-6">
+      <TopBar index="Profile" title="Your profile" />
+      <main className="page-content flex-1 max-w-3xl w-full">
         {projects.isError && <ErrorState message={errorMessage(projects.error)} onRetry={() => projects.refetch()} />}
         {projects.isLoading ? <LoadingBlock /> : (
           <ProfileView
-            me={user} tone="employee" noteLabel="Engineering Focus" notePlaceholder="e.g. Checkout accessibility"
+            me={user} tone="employee" noteLabel="About your work" notePlaceholder="What are you focused on?"
             rows={[
-              { label: 'Employee ID', value: user.employee_code, mono: true },
-              { label: 'Team', value: `${user.team.name} (InnovateTech)` },
-              { label: 'Role', value: `${user.job_title ?? 'Employee'} (Individual Contributor)` },
-              { label: 'Assigned Projects', value: projects.data ? `${pad2(projects.data.length)} (${names || 'none'})` : '—', mono: true, accent: true },
+              { label: 'Team', value: user.team.name },
+              { label: 'Role', value: user.job_title ?? 'Employee' },
+              { label: 'Assigned projects', value: projects.data ? `${projects.data.length} (${names || 'none'})` : '—', accent: true },
             ]}
             onSave={(v) => employeeApi.updateProfile(v)} onSaved={setUser}
           />

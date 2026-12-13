@@ -22,14 +22,14 @@ export function Dialog({ open, onClose, title, eyebrow, children, footer, alert,
       role={alert ? 'alertdialog' : 'dialog'}
       aria-labelledby="dlg-title"
       onClose={onClose}
-      className={`bg-surface-container-lowest text-ink border border-ink p-6 md:p-8 rounded-md w-full ${wide ? 'max-w-xl' : 'max-w-md'} max-h-[90vh] overflow-y-auto`}
+      className={`bg-surface-container-lowest text-ink border border-rule-gray shadow-xl p-6 md:p-8 rounded-xl w-full ${wide ? 'max-w-xl' : 'max-w-md'} max-h-[90vh] overflow-y-auto`}
     >
       <header className="border-b border-rule-gray pb-4 mb-5 flex items-start justify-between gap-4">
         <div>
-          {eyebrow && <span className="font-label text-label-sm text-olive-ink uppercase block mb-1">{eyebrow}</span>}
+          {eyebrow && <span className="font-body text-body-sm text-on-surface-variant block mb-1">{eyebrow}</span>}
           <h2 id="dlg-title" className="font-headline text-headline-md text-ink">{title}</h2>
         </div>
-        <button type="button" onClick={onClose} aria-label="Close" className="p-1.5 border border-rule-gray hover:border-ink rounded-md">
+        <button type="button" onClick={onClose} aria-label="Close" className="p-1.5 border border-rule-gray hover:border-outline-variant rounded-lg">
           <X size={16} />
         </button>
       </header>

@@ -2,7 +2,7 @@ import type { SuggestionStatus } from '../types/api';
 
 export const pad2 = (n: number) => String(n).padStart(2, '0');
 
-/** YYYY-MM-DD (UTC) - the cue-sheet date format used by every table in the design. */
+/** Compact UTC date for suggestion lists. */
 export const fmtDate = (iso: string) => iso.slice(0, 10);
 
 export const fmtDateTime = (iso: string) => {
@@ -11,10 +11,11 @@ export const fmtDateTime = (iso: string) => {
 };
 
 export const STATUS_LABEL: Record<SuggestionStatus, string> = {
-  PENDING: 'PENDING', UNDER_REVIEW: 'UNDER REVIEW', APPROVED: 'APPROVED', REJECTED: 'REJECTED',
+  PENDING: 'Pending', UNDER_REVIEW: 'In review', APPROVED: 'Approved', REJECTED: 'Declined',
 };
 
 export const initials = (name: string) =>
   name.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]!.toUpperCase()).join('');
 
-export const plural = (n: number, one: string, many = `${one}S`) => `${n} ${n === 1 ? one : many}`;
+export const plural = (n: number, one: string, many = `${one}${one === one.toUpperCase() ? 'S' : 's'}`) =>
+  `${n} ${n === 1 ? one : many}`;

@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AxiosError } from 'axios';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { detail, lead, leadDashboard, summary, team } from './fixtures';
 import { net } from './mocks';
 import { renderApp } from './utils';
@@ -12,6 +12,7 @@ const reviewer = { id: 'u2', full_name: 'Elena Rostova', employee_code: 'LEAD-01
 beforeEach(() => {
   net.refreshSession.mockResolvedValue({ access_token: 't', user: lead });
   net.lead.dashboard.mockResolvedValue(leadDashboard);
+  net.lead.projects.mockResolvedValue(leadDashboard.projects);
   net.lead.joiningCode.mockResolvedValue({
     code: 'TS-AB12CD34EF56GH78', is_active: true,
     created_at: '2026-12-13T10:00:00Z', expires_at: null, team,
@@ -44,11 +45,11 @@ describe('Team Lead review workflow', () => {
     net.lead.changeStatus.mockResolvedValue(detail({ status: 'UNDER_REVIEW' }));
     const u = userEvent.setup();
     renderApp('/lead/review/s104');
-    await u.click(await btn(/approve suggestion/i));
+    await u.click(await btn(/^approve$/i));
     expect(await screen.findByText(/please provide review remarks/i)).toBeInTheDocument();
-    await u.click(screen.getByRole('button', { name: /reject suggestion/i }));
+    await u.click(screen.getByRole('button', { name: /decline/i }));
     expect(net.lead.changeStatus).not.toHaveBeenCalled();
-    await u.click(screen.getByRole('button', { name: /mark under review/i }));
+    await u.click(screen.getByRole('button', { name: /mark as reviewing/i }));
     await u.click(await screen.findByRole('button', { name: /^confirm$/i }));
     expect(net.lead.changeStatus).toHaveBeenCalledWith('s104', 'UNDER_REVIEW', '');   // endpoint layer turns '' into an omitted field
   });
@@ -57,11 +58,11 @@ describe('Team Lead review workflow', () => {
     net.lead.changeStatus.mockResolvedValue(detail({ status: 'APPROVED' }));
     const u = userEvent.setup();
     renderApp('/lead/review/s104');
-    await u.type(await screen.findByPlaceholderText(/enter clear technical/i), '  Great idea, scheduled.  ');
-    await u.click(screen.getByRole('button', { name: /approve suggestion/i }));
+    await u.type(await screen.findByPlaceholderText(/share helpful feedback/i), '  Great idea, scheduled.  ');
+    await u.click(screen.getByRole('button', { name: /^approve$/i }));
     const dlg = await screen.findByRole('alertdialog');
-    expect(within(dlg).getByText(/PENDING/)).toBeInTheDocument();
-    expect(within(dlg).getByText(/APPROVED/)).toBeInTheDocument();
+    expect(within(dlg).getByText(/Pending/)).toBeInTheDocument();
+    expect(within(dlg).getByText(/Approved/)).toBeInTheDocument();
     expect(net.lead.changeStatus).not.toHaveBeenCalled();                 // nothing sent before confirmation
     await u.click(within(dlg).getByRole('button', { name: /^confirm$/i }));
     expect(net.lead.changeStatus).toHaveBeenCalledWith('s104', 'APPROVED', 'Great idea, scheduled.');
@@ -71,8 +72,8 @@ describe('Team Lead review workflow', () => {
   it('cancelling the confirmation sends nothing', async () => {
     const u = userEvent.setup();
     renderApp('/lead/review/s104');
-    await u.type(await screen.findByPlaceholderText(/enter clear technical/i), 'Valid remarks here');
-    await u.click(screen.getByRole('button', { name: /reject suggestion/i }));
+    await u.type(await screen.findByPlaceholderText(/share helpful feedback/i), 'Valid remarks here');
+    await u.click(screen.getByRole('button', { name: /decline/i }));
     await u.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: /cancel/i }));
     expect(net.lead.changeStatus).not.toHaveBeenCalled();
   });
@@ -80,24 +81,24 @@ describe('Team Lead review workflow', () => {
   it('only allows "Under Review" from Pending, and locks settled suggestions', async () => {
     renderApp('/lead/review/s102');
     expect(await screen.findByText('Shipped in Sprint 14.', { selector: 'p.text-ink' })).toBeInTheDocument();
-    for (const name of [/mark under review/i, /approve suggestion/i, /reject suggestion/i]) expect(await btn(name)).toBeDisabled();
+    for (const name of [/mark as reviewing/i, /^approve$/i, /decline/i]) expect(await btn(name)).toBeDisabled();
     expect(screen.getByText(/decision is final/i)).toBeInTheDocument();
-    expect(screen.queryByPlaceholderText(/enter clear technical/i)).not.toBeInTheDocument();
+    expect(screen.queryByPlaceholderText(/share helpful feedback/i)).not.toBeInTheDocument();
   });
 
   it('disables "Under Review" once a suggestion is already under review', async () => {
     net.lead.suggestion.mockResolvedValue(detail({ status: 'UNDER_REVIEW' }));
     renderApp('/lead/review/s104');
-    expect(await btn(/mark under review/i)).toBeDisabled();
-    expect(await btn(/approve suggestion/i)).toBeEnabled();
+    expect(await btn(/mark as reviewing/i)).toBeDisabled();
+    expect(await btn(/^approve$/i)).toBeEnabled();
   });
 
   it('shows the server message when another lead decided first (409) and reloads the item', async () => {
     net.lead.changeStatus.mockRejectedValue(Object.assign(new AxiosError('x'), { isAxiosError: true, response: { status: 409, data: { error: { code: 'INVALID_TRANSITION', message: 'Cannot change status from APPROVED to REJECTED' } } } }));
     const u = userEvent.setup();
     renderApp('/lead/review/s104');
-    await u.type(await screen.findByPlaceholderText(/enter clear technical/i), 'Rejecting this one');
-    await u.click(screen.getByRole('button', { name: /reject suggestion/i }));
+    await u.type(await screen.findByPlaceholderText(/share helpful feedback/i), 'Rejecting this one');
+    await u.click(screen.getByRole('button', { name: /decline/i }));
     await u.click(await screen.findByRole('button', { name: /^confirm$/i }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Cannot change status from APPROVED to REJECTED');
     expect(net.lead.suggestion.mock.calls.length).toBeGreaterThan(1);       // refetched
@@ -113,21 +114,58 @@ describe('Team Lead review workflow', () => {
 describe('Team Lead dashboard', () => {
   it('shows KPIs, project review state and a review link per suggestion', async () => {
     renderApp('/lead');
-    const card = (await screen.findByText('Total Team Members')).closest('article')!;
-    expect(within(card).getByText('04')).toBeInTheDocument();                      // members KPI from the API
-    const pending = screen.getByText('Pending Reviews').closest('article')!;
-    expect(within(pending).getByText('02')).toBeInTheDocument();
-    expect(screen.getByText('NEEDS REVIEW')).toBeInTheDocument();
+    const card = (await screen.findByText('Team members')).closest('article')!;
+    expect(within(card).getByText('4')).toBeInTheDocument();
+    const pending = screen.getByText('Waiting for review').closest('article')!;
+    expect(within(pending).getByText('2')).toBeInTheDocument();
+    expect(screen.getByText('Needs review')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Review' })).toHaveAttribute('href', '/lead/review/s104');
   });
 });
 
 describe('Team Lead joining-code settings', () => {
+  it('copies the active code and the real team invite link', async () => {
+    const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+    const originalClipboard = Object.getOwnPropertyDescriptor(window.navigator, 'clipboard');
+    const originalShare = Object.getOwnPropertyDescriptor(window.navigator, 'share');
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    const clipboard = { writeText };
+    try {
+      const u = userEvent.setup();
+      Object.defineProperty(globalThis, 'navigator', {
+        configurable: true,
+        value: { clipboard, share: undefined },
+      });
+      Object.defineProperty(window.navigator, 'clipboard', { configurable: true, value: clipboard });
+      Object.defineProperty(window.navigator, 'share', { configurable: true, value: undefined });
+      renderApp('/lead/profile');
+      const code = 'TS-AB12CD34EF56GH78';
+      expect(await screen.findByText(code)).toBeInTheDocument();
+
+      const copyButton = screen.getByRole('button', { name: /copy code/i });
+      expect(copyButton).toBeEnabled();
+      await u.click(copyButton);
+      expect(writeText).toHaveBeenLastCalledWith(code);
+      expect(await screen.findByText('Joining code copied.')).toBeInTheDocument();
+
+      await u.click(screen.getByRole('button', { name: /share invite link/i }));
+      expect(writeText).toHaveBeenLastCalledWith(`${window.location.origin}/login?join=${encodeURIComponent(code)}`);
+      expect(await screen.findByText('Invite link copied.')).toBeInTheDocument();
+    } finally {
+      if (originalNavigator) Object.defineProperty(globalThis, 'navigator', originalNavigator);
+      else Reflect.deleteProperty(globalThis, 'navigator');
+      if (originalClipboard) Object.defineProperty(window.navigator, 'clipboard', originalClipboard);
+      else Reflect.deleteProperty(window.navigator, 'clipboard');
+      if (originalShare) Object.defineProperty(window.navigator, 'share', originalShare);
+      else Reflect.deleteProperty(window.navigator, 'share');
+    }
+  });
+
   it('shows the active code and confirms regeneration before requesting a replacement', async () => {
     const u = userEvent.setup();
     renderApp('/lead/profile');
     expect(await screen.findByText('TS-AB12CD34EF56GH78')).toBeInTheDocument();
-    expect(screen.getByText('ACTIVE')).toBeInTheDocument();
+    expect(screen.getByText('Active')).toBeInTheDocument();
     await u.click(screen.getByRole('button', { name: /regenerate code/i }));
     const dialog = await screen.findByRole('dialog', { name: /regenerate team code/i });
     expect(within(dialog).getByText(/current code will stop working/i)).toBeInTheDocument();

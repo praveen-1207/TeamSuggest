@@ -28,12 +28,14 @@ Variables: see [ENVIRONMENT_VARIABLES.md](ENVIRONMENT_VARIABLES.md). Set databas
 Root directory `frontend`. In `frontend/vercel.json` replace `YOUR-API-SERVICE.onrender.com` with your Render host. On Vercel the build runs `check-deploy-config.mjs` and **fails** if the placeholder is still there, then `check-bundle.mjs` (no loopback/DB URLs/secrets/demo creds/source maps). `vercel.json` also opts `/api/*` out of edge caching, and sets a strict CSP. Add the Vercel domain(s) to Render's `CORS_ORIGINS` (it also drives the CSRF Origin check).
 
 ## 4. First data
-Migrations create the schema. Demo data is optional and refuses production unless explicit strong passwords are supplied:
+Migrations create the schema. Create production accounts through the public registration flow; do not seed demo data in production. The seed command refuses whenever `ENVIRONMENT=production`.
+
+For local development or an isolated test database only:
 ```bash
 cd backend && source .venv/bin/activate     # Windows: .venv\Scripts\Activate.ps1
-# set DATABASE_URL (pooled), DATABASE_URL_DIRECT (direct), JWT_SECRET, CORS_ORIGINS=https://..., ENVIRONMENT=production, SEED_EMPLOYEE_PASSWORD, SEED_LEAD_PASSWORD (>=12 chars)
-python -m app.db.seed --allow-production
+python -m app.db.seed
 ```
+`--reset` is restricted to a local loopback database and truncates application tables; never use it against production.
 
 ## 5. Troubleshooting "backend communication error"
 | Symptom | Likely cause | Check |
